@@ -206,6 +206,12 @@ spec:
           # ~90% of the memory limit: the Go GC works harder before the kernel OOM-kills.
           additionalEnv:
             - { name: GOMEMLIMIT, value: 460MiB }
+          # Read by every server service at start (the file is polled, but these need a restart; the history change
+          # above rolls its pod). Sized for Meru's handful of workflows, not Temporal's large-cluster defaults.
+          dynamicConfig:
+            history.eventsHostLevelCacheMaxSizeBytes: [{ value: 67108864, constraints: {} }] # 64 MiB, default 256
+            history.cacheSizeBasedLimit: [{ value: true, constraints: {} }]
+            history.hostLevelCacheMaxSizeBytes: [{ value: 67108864, constraints: {} }] # 64 MiB of workflow state
           # The server re-reads its certificate files (refreshInterval below), so a renewal needs no restart:
           # Reloader skips these. The UI can't, so it isn't annotated.
           deploymentAnnotations:
@@ -301,7 +307,17 @@ spec:
                 - name: heimdall # Heimdall's scans, every 5 min - their own room, short history
                   retention: 3d
           frontend: { containerSecurityContext: &container { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
-          history: { containerSecurityContext: *container }
+          history:
+            containerSecurityContext: *container
+            # History holds two caches (events: 256 MiB by default, workflow state: 128k entries) that outgrew the
+            # shared 512Mi/460MiB: on 2026-11-28 its live heap sat at ~420 MiB under GOMEMLIMIT and the GC ran
+            # non-stop, ~5 cores for a load of two running workflows. Caches are capped below (dynamicConfig); this
+            # gives history its own headroom. Its env replaces the server-level list, so GOMEMLIMIT is repeated.
+            resources:
+              requests: { cpu: 25m, memory: 128Mi }
+              limits: { memory: 768Mi }
+            additionalEnv:
+              - { name: GOMEMLIMIT, value: 690MiB }
           matching: { containerSecurityContext: *container }
           worker:
             containerSecurityContext: *container
