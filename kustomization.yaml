@@ -57,6 +57,7 @@ resources:
   - projects/nextcloud.yaml
   - projects/onlyoffice.yaml
   - projects/felt-hermes.yaml
+  - projects/hindsight.yaml
   - appsets/meru-apps.yaml
   - appsets/meru-databases.yaml
   - appsets/meru-envs.yaml
