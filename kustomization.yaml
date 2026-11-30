@@ -12,7 +12,6 @@ resources:
   - projects/heimdall.yaml
   - projects/charon.yaml
   - projects/warpgate.yaml
-  - projects/anubis.yaml
   - projects/glitchtip.yaml
   - projects/paissa-map.yaml
   - projects/herosiege-filter.yaml
