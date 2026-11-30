@@ -1,0 +1,26 @@
+# Alexander's root (workspace runbook alexander-plan.md 5e): Bahamut's own ApplicationSets, from the same files, patched
+# to keep only what names Alexander (`clusters: {alexander: true}` in the marker - README "Which cluster"). One source:
+# a change to appsets/ reaches both clusters. Alexander's Argo builds this with --load-restrictor LoadRestrictionsNone
+# (the files live two folders up; clockmost-infra ops/alexander/k3s/manifests/argocd.yaml), as does scripts/check.sh.
+# For now (no ESO on Alexander yet) the scans carry no Gitea token: only public Meru repos are seen there. App fences
+# (projects/) arrive with the first app placed on Alexander - until then nothing here can deploy anything.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../appsets/meru-apps.yaml
+  - ../../appsets/meru-databases.yaml
+  - ../../appsets/meru-envs.yaml
+patches:
+  - target:
+      kind: ApplicationSet
+      name: meru-apps|meru-databases|meru-envs|meru-env-databases
+    patch: |-
+      # Fails the build if the appsets' placement selector ever moves, instead of silently selecting everything.
+      - op: test
+        path: /spec/generators/0/selector/matchExpressions/0/key
+        value: clusters.bahamut
+      - op: replace
+        path: /spec/generators/0/selector/matchExpressions/0
+        value: { key: clusters.alexander, operator: In, values: ["true"] }
+      - op: remove
+        path: /spec/generators/0/matrix/generators/0/scmProvider/gitea/tokenRef
