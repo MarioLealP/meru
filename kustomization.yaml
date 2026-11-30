@@ -65,7 +65,6 @@ resources:
   - argocd/gitea-reader.yaml
   # Workload identities' rights - each one exact, with its reason.
   - rbac/shikigami-reads-apps.yaml
-  - rbac/heimdall-reads-cluster.yaml
   - rbac/shikigami-marks-retired.yaml
   - rbac/charon-deletes-retired.yaml
   - rbac/charon-reads-apps.yaml
