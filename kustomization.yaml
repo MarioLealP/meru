@@ -9,7 +9,6 @@ resources:
   - projects/xolotl.yaml
   - projects/atlas.yaml
   - projects/janus.yaml
-  - projects/heimdall.yaml
   - projects/charon.yaml
   - projects/warpgate.yaml
   - projects/anubis.yaml
