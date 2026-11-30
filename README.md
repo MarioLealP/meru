@@ -60,7 +60,6 @@ Meru's parts carry mythology names; this is what each one does.
 | Xolotl | merger: rebuilds and compares Shikigami's trust PRs (it no longer merges or approves requests) |
 | Thoth | CMDB: what exists, how it connects, how it got that way |
 | Heimdall | scanner: tells Thoth what really runs in the cluster |
-| Anubis | stuck-app reports: finds what is stuck in Thoth, reports it to Zabbix |
 | Charon | retired-app cleanup: purges a retired app's namespaces, volumes and secrets after retention |
 | Golem | test app: every onboarding step runs on it first |
 | Homunculus | test app: hands-off onboarding and retirement |
