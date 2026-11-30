@@ -5,7 +5,8 @@
 # namespace <repo>, meru-apps.yaml) is the first environment and the one every build goes to.
 # The request is the gate: Shikigami widens the fence only for the environments the request names (checked by Xolotl),
 # so an envs/ folder nobody asked for generates an Application whose namespace the fence refuses - it deploys nothing.
-# What the marker holds: owner and chart (as deploy/meru.yaml), optional database: "true" (quoted: the post selector compares strings) for meru-env-databases below.
+# What the marker holds: owner and chart (as deploy/meru.yaml), optional database: "true" (quoted: the post selector compares strings) for meru-env-databases below,
+# optional clusters (README "Which cluster") - its own, not the app's: an environment may run elsewhere.
 # Names: env-/envdb- can't meet app-<repo> (meru-apps) or each other - an environment's name has no hyphen, so
 # env-<repo>-<env> is never another repo's environment either. Deletes as meru-apps: the Application goes with its folder
 # or repo, never what it runs (Charon purges that).
@@ -38,6 +39,10 @@ spec:
               revision: "{{ .branch }}"
               files:
                 - path: deploy/envs/*/meru.yaml
+      # Placement (README "Which cluster"): Bahamut takes every app unless its marker says clusters: {bahamut: false}.
+      selector:
+        matchExpressions:
+          - { key: clusters.bahamut, operator: NotIn, values: ["false"] }
   template:
     metadata:
       name: "env-{{ .repository }}-{{ index .path.segments 2 }}"
@@ -114,9 +119,12 @@ spec:
               revision: "{{ .branch }}"
               files:
                 - path: deploy/envs/*/meru.yaml
+      # Placement as above: Bahamut unless the env's marker says clusters: {bahamut: false}.
       selector:
         matchLabels:
           database: "true"
+        matchExpressions:
+          - { key: clusters.bahamut, operator: NotIn, values: ["false"] }
   template:
     metadata:
       name: "envdb-{{ .repository }}-{{ index .path.segments 2 }}"

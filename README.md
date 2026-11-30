@@ -24,6 +24,12 @@ owner merges - this repo decides what each part of the cluster may do, so nothin
   namespace also gets Meru's baseline ([meru-baseline](https://git.clockmost.com/Meru/nuwa), pinned here): network
   policies closed by default, so only what the app's own policy names gets through. Argo never deletes what it
   generates: removing an app is a deliberate step.
+- **Which cluster** (`clusters` in `deploy/meru.yaml`, or an environment's own marker): optional, a map of cluster
+  names to true/false. Absent = Bahamut only, as before. `{alexander: true}` = both clusters (each its own copy and
+  namespace; data is not shared - a database copy is its own decision); `{alexander: true, bahamut: false}` = Alexander
+  only. Each cluster's ApplicationSets keep only what names it: Bahamut's take anything without `bahamut: false`,
+  Alexander's only `alexander: true` (a list doesn't work: Argo's post selector only reads single values - tested
+  2026-11-30 on Alexander's Argo 3.6.3). Workspace runbook alexander-plan.md 5e.
 - `appsets/meru-databases.yaml` - an app's database: a repo that also has `deploy/database/` gets a second
   Application, `app-<repo>-db`, in the same fence and namespace. Separate because the data must outlive every app
   deploy: it never prunes, and the database object itself should carry

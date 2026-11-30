@@ -30,6 +30,10 @@ spec:
               revision: "{{ .branch }}"
               files:
                 - path: deploy/meru.yaml
+      # Placement (README "Which cluster"): Bahamut takes every app unless its marker says clusters: {bahamut: false}.
+      selector:
+        matchExpressions:
+          - { key: clusters.bahamut, operator: NotIn, values: ["false"] }
   template:
     metadata:
       name: "app-{{ .repository }}-db"
