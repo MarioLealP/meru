@@ -59,7 +59,6 @@ Meru's parts carry mythology names; this is what each one does.
 | Janus | request intake: takes app requests from the atlas and agents and opens the PR on Meru/requests (Mario merges it in Gitea), links to it |
 | Xolotl | merger: rebuilds and compares Shikigami's trust PRs (it no longer merges or approves requests) |
 | Thoth | CMDB: what exists, how it connects, how it got that way |
-| Heimdall | scanner: tells Thoth what really runs in the cluster |
 | Charon | retired-app cleanup: purges a retired app's namespaces, volumes and secrets after retention |
 | Golem | test app: every onboarding step runs on it first |
 | Homunculus | test app: hands-off onboarding and retirement |
