@@ -58,6 +58,7 @@ resources:
   - projects/onlyoffice.yaml
   - projects/felt-hermes.yaml
   - projects/hindsight.yaml
+  - projects/minecraft.yaml
   - appsets/meru-apps.yaml
   - appsets/meru-databases.yaml
   - appsets/meru-envs.yaml
