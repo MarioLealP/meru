@@ -2,14 +2,18 @@
 # to keep only what names Alexander (`clusters: {alexander: true}` in the marker - README "Which cluster"). One source:
 # a change to appsets/ reaches both clusters. Alexander's Argo builds this with --load-restrictor LoadRestrictionsNone
 # (the files live two folders up; clockmost-infra ops/alexander/k3s/manifests/argocd.yaml), as does scripts/check.sh.
-# For now (no ESO on Alexander yet) the scans carry no Gitea token: only public Meru repos are seen there. App fences
-# (projects/) arrive with the first app placed on Alexander - until then nothing here can deploy anything.
+# For now the scans carry no Gitea token (ESO has no OpenBao login here yet): only public Meru repos are seen there.
+# App fences (projects/) arrive with the first app placed on Alexander - until then no app can deploy.
+# Platform parts: the operators Authentik's database copy needs (workspace alexander-plan.md 5f), Bahamut's own files.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../appsets/meru-apps.yaml
   - ../../appsets/meru-databases.yaml
   - ../../appsets/meru-envs.yaml
+  - ../../projects/platform.yaml
+  - ../../platform/cnpg.yaml
+  - ../../platform/eso.yaml
 patches:
   - target:
       kind: ApplicationSet
