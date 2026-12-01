@@ -17,6 +17,7 @@ resources:
   - ../../projects/platform.yaml
   - ../../platform/cnpg.yaml
   - ../../platform/eso.yaml
+  - ../../platform/zot.yaml
   - ../../projects/authentik.yaml
 patches:
   - target:
@@ -51,3 +52,14 @@ patches:
         value: deploy/database-alexander
       - op: remove
         path: /spec/generators/0/selector
+  - target:
+      kind: Application
+      name: zot
+    patch: |-
+      # Alexander's own read-only Zot (Meru/zot alexander/): copies from Bahamut's and the internet, takes no pushes.
+      - op: test
+        path: /spec/source/path
+        value: .
+      - op: replace
+        path: /spec/source/path
+        value: alexander
