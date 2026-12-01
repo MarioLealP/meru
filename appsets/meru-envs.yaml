@@ -39,6 +39,9 @@ spec:
               revision: "{{ .branch }}"
               files:
                 - path: deploy/envs/*/meru.yaml
+              values: # as meru-apps.yaml's (clusters/alexander patches both)
+                cluster: bahamut
+                apiServer: 192.168.10.110/32
       # Placement (README "Which cluster"): Bahamut takes every app unless its marker says clusters: {bahamut: false}.
       selector:
         matchExpressions:
@@ -88,6 +91,9 @@ spec:
           path: charts/meru-baseline
           helm:
             releaseName: {{ printf "%s-%s-baseline" .repository (index .path.segments 2) | quote }}
+            valuesObject:
+              apiServer:
+                address: {{ .values.apiServer | quote }}
 ---
 # An environment's database: a marker with database: "true" gets envdb-<repo>-<env> from
 # deploy/envs/<env>/database/, into the environment's namespace - as meru-databases.yaml does for the app itself: its own

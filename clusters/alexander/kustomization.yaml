@@ -63,3 +63,18 @@ patches:
       - op: replace
         path: /spec/source/path
         value: alexander
+  - target:
+      kind: ApplicationSet
+      name: meru-apps|meru-envs
+    patch: |-
+      # This cluster's name (picks an app's deploy/values-alexander.yaml, skips its build) and its own API address for
+      # the baseline's database egress - Bahamut's would cut CNPG's instance manager off here.
+      - op: test
+        path: /spec/generators/0/matrix/generators/1/git/values/cluster
+        value: bahamut
+      - op: replace
+        path: /spec/generators/0/matrix/generators/1/git/values/cluster
+        value: alexander
+      - op: replace
+        path: /spec/generators/0/matrix/generators/1/git/values/apiServer
+        value: 192.168.10.111/32
