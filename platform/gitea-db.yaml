@@ -1,0 +1,35 @@
+# Gitea's database (Meru/gitea database-alexander/ on Alexander), its own app as Temporal's: the data must outlive every
+# Gitea deploy, so it never prunes and the Cluster carries Prune=false,Delete=false. It also creates the namespace
+# (Pod Security restricted). Gitea itself (the upstream helm-gitea chart) comes in its own file, a wave later.
+# Alexander only for now (clusters/alexander lists it and points it at database-alexander/); Bahamut's follower is a
+# later PR (workspace alexander-plan.md step 6).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitea-db
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: https://git.clockmost.com/Meru/gitea.git # public; the LAN via cluster DNS
+    targetRevision: main
+    path: database
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitea
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
