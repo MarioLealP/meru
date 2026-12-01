@@ -44,6 +44,11 @@ spec:
               revision: "{{ .branch }}"
               files:
                 - path: deploy/meru.yaml
+              # What differs per cluster: the cluster's name and where its pods see the Kubernetes API. clusters/alexander
+              # patches both, so one file serves both clusters (README "Which cluster").
+              values:
+                cluster: bahamut
+                apiServer: 192.168.10.110/32
       # Placement (README "Which cluster"): Bahamut takes every app unless its marker says clusters: {bahamut: false}.
       selector:
         matchExpressions:
@@ -87,6 +92,9 @@ spec:
             releaseName: {{ .repository | quote }}
             valueFiles:
               - $app/deploy/values.yaml
+              # The app's settings for this cluster only, on top (e.g. Alexander's database address); optional.
+              - {{ printf "$app/deploy/values-%s.yaml" .values.cluster | quote }}
+            ignoreMissingValueFiles: true
       {{- end }}
         - repoURL: {{ printf "https://git.clockmost.com/Meru/%s.git" .repository | quote }}
           targetRevision: {{ .branch | quote }}
@@ -98,14 +106,17 @@ spec:
           path: charts/meru-baseline
           helm:
             releaseName: {{ printf "%s-baseline" .repository | quote }}
-            {{- if hasKey . "databaseClients" }}
             valuesObject:
+              apiServer:
+                address: {{ .values.apiServer | quote }}
+            {{- if hasKey . "databaseClients" }}
               databaseClients:
               {{- range .databaseClients }}
                 - {{ . | quote }}
               {{- end }}
             {{- end }}
-      {{- if .build }}
+      {{- /* Builds run on Bahamut only: the code, the runners and Zot's pushes live there. */}}
+      {{- if and .build (eq .values.cluster "bahamut") }}
         - repoURL: https://git.clockmost.com/Meru/sindri.git
           targetRevision: sindri-build-0.11.1
           path: charts/sindri-build
