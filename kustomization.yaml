@@ -3,6 +3,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - projects/platform.yaml
+  - projects/tofu-config.yaml
   - projects/echo.yaml
   - projects/thoth.yaml
   - projects/shikigami.yaml
@@ -90,6 +91,7 @@ resources:
   - platform/temporal.yaml
   - platform/temporal-db.yaml
   - platform/tofu.yaml
+  - platform/tofu-openbao.yaml
   - platform/vpa.yaml
   - platform/zot.yaml
 patches:

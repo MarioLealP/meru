@@ -1,0 +1,120 @@
+# OpenBao's settings as code: applies Meru/tofu's openbao/ project, from main only. Argo turns Meru/tofu's main into the
+# ConfigMap openbao-config (platform/tofu-openbao.yaml, fence projects/tofu-config.yaml); this pod applies what it holds
+# (openbao.sh apply, from Meru/tofu) when it changes - the kubelet swaps the mounted files within a minute or so of Argo's
+# sync - and once an hour regardless, which undoes a hand change in OpenBao. It never runs PR code: PR plans happen in
+# the runner, whose OpenBao login only reads. Its own login, role meru-tofu-openbao-apply (clockmost-infra
+# projects/openbao/admin/meru-tofu-openbao.sh), creates and changes, never deletes, never reads or overwrites a secret.
+# A failed apply exits the container: the kubelet restarts it with back-off (CrashLoopBackOff, visible), keeping the
+# provider cache in /data, and the restart applies again. Same images as the runner (gitea/runner for bash + git +
+# busybox, the official OpenTofu image for the static tofu binary). One replica, Recreate: one apply at a time - the
+# state lock (Garage ignores S3 conditional writes, see Meru/tofu gitea/versions.tf).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openbao-apply
+  labels:
+    app.kubernetes.io/name: openbao-apply
+    app.kubernetes.io/part-of: meru
+    meru.clockmost.com/owner: platform
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openbao-apply
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openbao-apply
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+      annotations:
+        reloader.stakater.com/auto: "false" # a Secret refresh must not kill an apply; the files are read fresh each run
+    spec:
+      serviceAccountName: openbao-apply
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: tofu
+          # OpenTofu 1.13.9, as the runner's (deployment.yaml).
+          image: ghcr.io/opentofu/opentofu:1.13.9@sha256:f5aef7f2632b490e3c289a239d7974497d0583f3df6bfa35e8eb31a367ee5ec0
+          imagePullPolicy: IfNotPresent
+          command: [/bin/cp, /usr/local/bin/tofu, /tools/tofu]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: tools, mountPath: /tools }
+      containers:
+        - name: apply
+          image: docker.io/gitea/runner:6.0.0@sha256:f9a1f17484398b861c25a763b81febfb394b17b72e0522c25d8067d7b484f347
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -u
+              last="" next=0
+              while :; do
+                touch /tmp/alive
+                if [[ -f /config/openbao.sh ]]; then
+                  now=$(date +%s)
+                  sum=$(cat /config/* | sha256sum)
+                  if [[ $sum != "$last" || $now -ge $next ]]; then
+                    echo "openbao-apply: $(date -u +%FT%TZ) applying ($([[ $sum != "$last" ]] && echo "config changed" || echo hourly))"
+                    bash /config/openbao.sh apply || exit 1
+                    last=$sum next=$((now + 3600))
+                  fi
+                else
+                  echo "openbao-apply: no ConfigMap openbao-config yet (Argo app tofu-openbao) - waiting"
+                fi
+                sleep 60
+              done
+          env:
+            - { name: HOME, value: /data }
+            - { name: PATH, value: "/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          # The loop touches /tmp/alive every minute; an apply stuck for 90 minutes restarts the container.
+          livenessProbe:
+            exec: { command: [/bin/sh, -c, '[ -n "$(find /tmp/alive -mmin -90)" ]'] }
+            initialDelaySeconds: 120
+            periodSeconds: 300
+            timeoutSeconds: 10
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            - { name: tools, mountPath: /tools, readOnly: true }
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: state-key, mountPath: /secrets/state-key, readOnly: true }
+            - { name: s3-tofu, mountPath: /secrets/s3-tofu, readOnly: true }
+            - { name: openbao, mountPath: /var/run/secrets/openbao, readOnly: true }
+      volumes:
+        - { name: data, emptyDir: { sizeLimit: 1Gi } } # the provider cache, kept across container restarts
+        - { name: tmp, emptyDir: { sizeLimit: 256Mi } }
+        - { name: tools, emptyDir: { sizeLimit: 256Mi } }
+        # Optional: the pod starts (and waits) before Argo has made it. Mounted whole, never subPath, so updates arrive.
+        - name: config
+          configMap: { name: openbao-config, optional: true, defaultMode: 0444 }
+        - { name: state-key, secret: { secretName: state-key, defaultMode: 0440 } }
+        - { name: s3-tofu, secret: { secretName: s3-tofu, defaultMode: 0440 } }
+        - name: openbao
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: { audience: openbao, expirationSeconds: 3600, path: token }

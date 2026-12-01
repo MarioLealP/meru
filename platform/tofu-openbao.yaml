@@ -1,0 +1,26 @@
+# OpenBao's settings as code (Meru/tofu, openbao/): Argo turns Meru/tofu's main into the ConfigMap openbao-config in
+# namespace tofu (Meru/tofu kustomization.yaml), and the openbao-apply pod (platform/tofu/openbao-apply.yaml) applies it.
+# PR code never reaches that pod: Argo only ever reads main. Fence: projects/tofu-config.yaml (ConfigMaps only).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tofu-openbao
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4" # after the tofu app (3), which makes the namespace
+spec:
+  project: tofu-config
+  source:
+    repoURL: https://git.clockmost.com/Meru/tofu.git
+    targetRevision: main
+    path: .
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tofu
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
