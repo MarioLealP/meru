@@ -5,6 +5,9 @@
 # For now the scans carry no Gitea token (ESO has no OpenBao login here yet): only public Meru repos are seen there.
 # App fences (projects/) arrive with the first app placed on Alexander - until then no app can deploy.
 # Platform parts: the operators Authentik's database copy needs (workspace alexander-plan.md 5f), Bahamut's own files.
+# Database copies (alexander-plan.md 5e2: Alexander holds the admin set's primaries, Bahamut the followers): the
+# database ApplicationSet reads an app's deploy/database-alexander/ instead of deploy/database/, and that folder being
+# there is what places it - not the marker, which still places the app itself. Each such app's fence is listed here.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -14,6 +17,7 @@ resources:
   - ../../projects/platform.yaml
   - ../../platform/cnpg.yaml
   - ../../platform/eso.yaml
+  - ../../projects/authentik.yaml
 patches:
   - target:
       kind: ApplicationSet
@@ -28,3 +32,22 @@ patches:
         value: { key: clusters.alexander, operator: In, values: ["true"] }
       - op: remove
         path: /spec/generators/0/matrix/generators/0/scmProvider/gitea/tokenRef
+  - target:
+      kind: ApplicationSet
+      name: meru-databases
+    patch: |-
+      # Same guard: fail the build if the shape this relies on moves.
+      - op: test
+        path: /spec/generators/0/matrix/generators/0/scmProvider/filters/0/pathsExist
+        value: [deploy/meru.yaml, deploy/database]
+      - op: replace
+        path: /spec/generators/0/matrix/generators/0/scmProvider/filters/0/pathsExist
+        value: [deploy/meru.yaml, deploy/database-alexander]
+      - op: test
+        path: /spec/template/spec/source/path
+        value: deploy/database
+      - op: replace
+        path: /spec/template/spec/source/path
+        value: deploy/database-alexander
+      - op: remove
+        path: /spec/generators/0/selector

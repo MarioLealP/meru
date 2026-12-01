@@ -30,6 +30,9 @@ owner merges - this repo decides what each part of the cluster may do, so nothin
   only. Each cluster's ApplicationSets keep only what names it: Bahamut's take anything without `bahamut: false`,
   Alexander's only `alexander: true` (a list doesn't work: Argo's post selector only reads single values - tested
   2026-11-30 on Alexander's Argo 3.6.3). Workspace runbook alexander-plan.md 5e.
+  A **database copy** is placed by its folder instead: Alexander's database ApplicationSet deploys
+  `deploy/database-alexander/` from every repo that has one (its fence listed in `clusters/alexander`), whatever the
+  marker says - the two sides of a CNPG distributed topology (workspace alexander-plan.md 5e2/5f).
 - `appsets/meru-databases.yaml` - an app's database: a repo that also has `deploy/database/` gets a second
   Application, `app-<repo>-db`, in the same fence and namespace. Separate because the data must outlive every app
   deploy: it never prunes, and the database object itself should carry
