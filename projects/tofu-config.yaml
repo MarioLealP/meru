@@ -1,0 +1,17 @@
+# Meru/tofu's OpenBao project reaches the cluster through this fence only: one ConfigMap (openbao-config) in namespace
+# tofu, from Meru/tofu, nothing else - no workloads, no cluster objects (scripts/fences.py checks this exact shape).
+# The openbao-apply pod (platform/tofu/openbao-apply.yaml, this repo) applies what the ConfigMap holds.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tofu-config
+  namespace: argocd
+spec:
+  description: Meru/tofu's openbao/ project, as one ConfigMap.
+  sourceRepos:
+    - https://git.clockmost.com/Meru/tofu.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: tofu
+  namespaceResourceWhitelist:
+    - { group: "", kind: ConfigMap }

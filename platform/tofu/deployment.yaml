@@ -94,6 +94,7 @@ spec:
             - { name: gitea, mountPath: /secrets/gitea, readOnly: true }
             - { name: state-key, mountPath: /secrets/state-key, readOnly: true }
             - { name: s3-tofu, mountPath: /secrets/s3-tofu, readOnly: true }
+            - { name: openbao, mountPath: /var/run/secrets/openbao, readOnly: true }
       volumes:
         - { name: data, emptyDir: { sizeLimit: 2Gi } } # .runner, job workspaces, the provider cache
         - { name: tmp, emptyDir: { sizeLimit: 512Mi } }
@@ -104,3 +105,10 @@ spec:
         - { name: gitea, secret: { secretName: gitea, defaultMode: 0440 } }
         - { name: state-key, secret: { secretName: state-key, defaultMode: 0440 } }
         - { name: s3-tofu, secret: { secretName: s3-tofu, defaultMode: 0440 } }
+        # Its own token for OpenBao, audience openbao: the PR plans of Meru/tofu openbao/ log in with it as
+        # meru-tofu-openbao-plan, which reads settings and nothing else (PR code runs here). The kubelet renews it.
+        - name: openbao
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: { audience: openbao, expirationSeconds: 3600, path: token }

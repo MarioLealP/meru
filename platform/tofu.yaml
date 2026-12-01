@@ -2,8 +2,9 @@
 # job runs `tofu apply` with no human slip and no standing token. One plain gitea/runner pod in namespace `tofu`,
 # host mode (label tofu-apply), registered to that repo only, capacity 1 - not the shared build runners, which run
 # untrusted repo code; this one holds credentials. Plain manifests (platform/tofu/): no chart fits one pod with this
-# many Secrets. The pod does NOT log in to OpenBao: ESO makes every Secret it uses (gitea bot, state passphrase,
-# registration token, Garage key s3-tofu) and the NetworkPolicy gives it no route to OpenBao.
+# many Secrets. ESO makes every Secret it uses (gitea bot, state passphrase, registration token, Garage key s3-tofu).
+# OpenBao: the runner logs in read-only (meru-tofu-openbao-plan) for the PR plans of Meru/tofu openbao/; the second pod
+# here, openbao-apply, applies that project's main with the write role and runs nothing else.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

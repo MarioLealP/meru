@@ -19,6 +19,13 @@ KINDS = yaml.safe_load(Path(__file__).resolve().parent.parent.joinpath("projects
 ]
 
 
+# The one platform part with its own narrow fence (platform/tofu-openbao.yaml): Meru/tofu's openbao/ project reaches
+# the cluster as one ConfigMap in namespace tofu and nothing else - a merged Meru/tofu change cannot deploy a workload.
+TOFU_CONFIG = {
+    "sourceRepos": ["https://git.clockmost.com/Meru/tofu.git"],
+    "destinations": [{"server": SERVER, "namespace": "tofu"}],
+    "namespaceResourceWhitelist": [{"group": "", "kind": "ConfigMap"}],
+}
 ENVIRONMENT = re.compile(r"^[a-z][a-z0-9]{0,7}$")  # Shikigami's request format: an environment's name
 
 
@@ -50,10 +57,17 @@ def main() -> None:
     docs = [doc for doc in yaml.safe_load_all(Path(sys.argv[1]).read_text()) if doc]
     fences = [doc for doc in docs if doc["kind"] == "AppProject" and doc["metadata"]["name"].startswith("meru-")]
     failed = False
-    # Every Application listed here is a platform part: it belongs in the platform fence, never in default.
+    # Every Application listed here is a platform part: it belongs in the platform fence, never in default - except
+    # tofu-openbao, in its own ConfigMap-only fence tofu-config, which must have exactly that shape.
     for app in (doc for doc in docs if doc["kind"] == "Application"):
-        if app["spec"].get("project") != "platform":
-            print(f"Application {app['metadata']['name']}: project {app['spec'].get('project')!r}, not 'platform'")
+        allowed = "tofu-config" if app["metadata"]["name"] == "tofu-openbao" else "platform"
+        if app["spec"].get("project") != allowed:
+            print(f"Application {app['metadata']['name']}: project {app['spec'].get('project')!r}, not {allowed!r}")
+            failed = True
+    for fence in (doc for doc in docs if doc["kind"] == "AppProject" and doc["metadata"]["name"] == "tofu-config"):
+        spec = {key: value for key, value in fence["spec"].items() if key != "description"}
+        if spec != TOFU_CONFIG:
+            print(f"tofu-config: {spec!r} - must be exactly {TOFU_CONFIG!r}")
             failed = True
     for fence in fences:
         for problem in problems(fence):

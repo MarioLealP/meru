@@ -5,6 +5,7 @@ resources:
   - serviceaccounts.yaml
   - secrets.yaml
   - deployment.yaml
+  - openbao-apply.yaml
   - networkpolicy.yaml
 # The runner's config as a generated ConfigMap: its name carries a hash of config.yaml, so a change to the file renames
 # the ConfigMap and the Deployment (which names it) rolls. The runner reads its config once, at start.
