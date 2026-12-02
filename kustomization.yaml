@@ -92,6 +92,7 @@ resources:
   - platform/temporal-db.yaml
   - platform/tofu.yaml
   - platform/tofu-openbao.yaml
+  - platform/snapshot-crds.yaml
   - platform/volsync.yaml
   - platform/vpa.yaml
   - platform/zot.yaml
