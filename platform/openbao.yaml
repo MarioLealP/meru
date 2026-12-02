@@ -1,0 +1,34 @@
+# OpenBao on Alexander, the official chart (workspace alexander-plan.md "OpenBao move"): values and the doors in
+# Meru/openbao deploy/alexander/openbao. Its database is platform/openbao-db.yaml (wave 2, which also makes the namespace).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://openbao.github.io/openbao-helm
+      chart: openbao
+      targetRevision: 0.30.8
+      helm:
+        releaseName: openbao
+        valueFiles:
+          - $openbao/deploy/alexander/openbao/values.yaml
+    - repoURL: https://git.clockmost.com/Meru/openbao.git # public; the LAN via cluster DNS
+      targetRevision: main
+      ref: openbao
+    - repoURL: https://git.clockmost.com/Meru/openbao.git
+      targetRevision: main
+      path: deploy/alexander/openbao/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openbao
+  # No automated sync yet: the first sync is the cutover's, after `bao operator migrate` has filled openbao-db
+  # (an empty OpenBao must never start and be initialised by anyone). A follow-up PR turns automated sync on.
+  syncPolicy:
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
