@@ -16,7 +16,7 @@ rules:
     verbs: [create]
   - apiGroups: [""]
     resources: [secrets]
-    resourceNames: [s3-authentik, s3-glitchtip, s3-immich, s3-nova-lemuria, s3-nova-lemuria-uat, s3-nova-lemuria-prod, s3-thoth, s3-zabbix, s3-temporal, s3-tofu, s3-gitea]
+    resourceNames: [s3-authentik, s3-glitchtip, s3-immich, s3-nova-lemuria, s3-nova-lemuria-uat, s3-nova-lemuria-prod, s3-thoth, s3-zabbix, s3-temporal, s3-tofu, s3-gitea, s3-openbao]
     verbs: [get, update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -258,3 +258,24 @@ metadata:
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: gitea-reads-backup-key }
 subjects:
   - { kind: ServiceAccount, name: backup-key, namespace: gitea }
+---
+# openbao: its own key, nothing else (openbao-db's follower on Bahamut archives; Alexander's primary has no backup of its own)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: openbao-reads-backup-key
+  namespace: garage
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [s3-openbao]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: openbao-reads-backup-key
+  namespace: garage
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: openbao-reads-backup-key }
+subjects:
+  - { kind: ServiceAccount, name: backup-key, namespace: openbao }
