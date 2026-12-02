@@ -24,6 +24,7 @@ resources:
   - ../../platform/snapshot-crds.yaml # VolSync needs the snapshot types
   - ../../platform/volsync.yaml # Gitea's repo copy to Bahamut (alexander-plan.md step 6)
   - ../../platform/openbao-db.yaml # OpenBao's database (alexander-plan.md "OpenBao move")
+  - ../../platform/openbao.yaml # OpenBao itself, the official chart (alexander-plan.md "OpenBao move")
 patches:
   - target:
       kind: ApplicationSet
