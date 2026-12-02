@@ -1,0 +1,32 @@
+# OpenBao's database on Alexander (workspace alexander-plan.md "OpenBao move"): Meru/openbao deploy/alexander/database.
+# Listed in clusters/alexander only. OpenBao itself (platform/openbao.yaml) follows at the cutover.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao-db
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: https://git.clockmost.com/Meru/openbao.git # public; the LAN via cluster DNS
+    targetRevision: main
+    path: deploy/alexander/database
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openbao
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
