@@ -1,0 +1,41 @@
+# Gitea itself on Alexander: the official chart (gitea/helm-gitea) with its values from Meru/gitea
+# deploy/alexander/gitea/values.yaml, plus that repo's deploy/alexander/gitea/k8s/ (the data volume, never pruned, and
+# the network policy - the chart has neither). Its database is platform/gitea-db.yaml (wave 2, same namespace, which
+# that app creates). Workspace alexander-plan.md step 6, decisions 1 and 4b.
+# For now a test install (an empty database, nobody can sign in, nothing routes to it); the host Gitea on Bahamut
+# stays the real one until the switch evening.
+# Chart 12.7.0 is the latest release (2026-07-19, made for Gitea 1.27); Gitea 28.4 runs on it (tested 2026-12-01). The
+# next major (13) renames the persistence values: one PR when it lands.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitea
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://dl.gitea.com/charts
+      chart: gitea
+      targetRevision: 12.7.0
+      helm:
+        releaseName: gitea
+        valueFiles:
+          - $gitea/deploy/alexander/gitea/values.yaml
+    - repoURL: https://git.clockmost.com/Meru/gitea.git # public; the LAN via cluster DNS
+      targetRevision: main
+      ref: gitea
+    - repoURL: https://git.clockmost.com/Meru/gitea.git
+      targetRevision: main
+      path: deploy/alexander/gitea/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitea
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
