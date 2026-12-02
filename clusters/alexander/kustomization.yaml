@@ -21,6 +21,7 @@ resources:
   - ../../projects/authentik.yaml
   - ../../platform/gitea-db.yaml # Gitea's main database (alexander-plan.md step 6)
   - ../../platform/gitea.yaml # Gitea itself, the official chart (alexander-plan.md step 6)
+  - ../../platform/snapshot-crds.yaml # VolSync needs the snapshot types
   - ../../platform/volsync.yaml # Gitea's repo copy to Bahamut (alexander-plan.md step 6)
 patches:
   - target:

@@ -1,0 +1,28 @@
+# The Kubernetes snapshot API types (kubernetes-csi/external-snapshotter, CRDs only). VolSync's controller watches
+# VolumeSnapshots and won't start without the types, even with copyMethod Direct ("must be installed whether or not
+# clones & snapshots are used" - VolSync README). No snapshot-controller: local-path can't take snapshots, so it would
+# watch nothing; add it with a snapshot-capable storage. Wave 0, before VolSync (wave 1). By commit: v8.7.1.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: snapshot-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/kubernetes-csi/external-snapshotter
+    targetRevision: 9aea5b81a82aa262567bb4345c1caf2510d026dc # v8.7.1 (2026-11-23), no published advisories
+    path: client/config/crd
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false # CRDs: removing one deletes every object of that kind
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
