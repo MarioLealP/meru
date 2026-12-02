@@ -20,6 +20,7 @@ resources:
   - ../../platform/zot.yaml
   - ../../projects/authentik.yaml
   - ../../platform/gitea-db.yaml # Gitea's main database (alexander-plan.md step 6)
+  - ../../platform/gitea.yaml # Gitea itself, the official chart (alexander-plan.md step 6)
 patches:
   - target:
       kind: ApplicationSet
@@ -64,17 +65,6 @@ patches:
       - op: replace
         path: /spec/source/path
         value: alexander
-  - target:
-      kind: Application
-      name: gitea-db
-    patch: |-
-      # The primary's folder (Meru/gitea database-alexander/); Bahamut's side will read database/.
-      - op: test
-        path: /spec/source/path
-        value: database
-      - op: replace
-        path: /spec/source/path
-        value: database-alexander
   - target:
       kind: ApplicationSet
       name: meru-apps|meru-envs

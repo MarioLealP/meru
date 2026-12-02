@@ -1,8 +1,8 @@
-# Gitea's database (Meru/gitea database-alexander/ on Alexander), its own app as Temporal's: the data must outlive every
-# Gitea deploy, so it never prunes and the Cluster carries Prune=false,Delete=false. It also creates the namespace
-# (Pod Security restricted). Gitea itself (the upstream helm-gitea chart) comes in its own file, a wave later.
-# Alexander only for now (clusters/alexander lists it and points it at database-alexander/); Bahamut's follower is a
-# later PR (workspace alexander-plan.md step 6).
+# Gitea's database (Meru/gitea deploy/alexander/database/ on Alexander), its own app as Temporal's: the data must
+# outlive every Gitea deploy, so it never prunes and the Cluster carries Prune=false,Delete=false. It also creates the
+# namespace (Pod Security restricted). Gitea itself (the upstream helm-gitea chart) is platform/gitea.yaml (wave 3).
+# Alexander only (clusters/alexander lists it); Bahamut's follower comes from Meru/gitea deploy/database/ through
+# Bahamut's meru-databases appset (workspace alexander-plan.md step 6).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +15,7 @@ spec:
   source:
     repoURL: https://git.clockmost.com/Meru/gitea.git # public; the LAN via cluster DNS
     targetRevision: main
-    path: database
+    path: deploy/alexander/database
   destination:
     server: https://kubernetes.default.svc
     namespace: gitea
