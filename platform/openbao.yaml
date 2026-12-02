@@ -26,9 +26,12 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: openbao
-  # No automated sync yet: the first sync is the cutover's, after `bao operator migrate` has filled openbao-db
-  # (an empty OpenBao must never start and be initialised by anyone). A follow-up PR turns automated sync on.
+  # Automated since the move (2026-12-02): the cutover's one manual sync started it on the migrated openbao-db.
+  # prune off: a dropped manifest must not take the vault down by itself.
   syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
     retry:
       limit: 10
       backoff: { duration: 30s, factor: 2, maxDuration: 10m }
