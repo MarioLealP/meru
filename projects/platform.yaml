@@ -14,6 +14,7 @@ spec:
     - https://charts.jetstack.io
     - https://charts.rancher.io # rancher-compliance, rancher-backup
     - https://dl.gitea.com/charts # gitea (Alexander)
+    - https://backube.github.io/helm-charts # volsync
     - https://cloudnative-pg.github.io/charts
     - https://falcosecurity.github.io/charts
     - https://go.temporal.io/helm-charts

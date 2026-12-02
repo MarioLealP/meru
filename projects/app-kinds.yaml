@@ -27,3 +27,5 @@
     # who may connect to the app (nuwa-app networkPolicy). Only its own namespace's pods: a policy can open the
     # app wider than the chart's default, never reach into another namespace.
     - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: volsync.backube, kind: ReplicationSource } # copy/back up a volume (platform/volsync.yaml)
+    - { group: volsync.backube, kind: ReplicationDestination } # the receiving end of a copy

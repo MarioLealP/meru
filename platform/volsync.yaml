@@ -1,0 +1,50 @@
+# VolSync (backube): copies and backs up an app's volume on a schedule - for apps that can't replicate themselves
+# (Postgres uses CNPG, Zot its own sync). On both clusters; first user: Gitea's repos, Alexander -> Bahamut over
+# rsync-TLS (Meru/gitea deploy/alexander/gitea/k8s/repos-copy.yaml -> deploy/database/repos-copy.yaml; workspace
+# alexander-plan.md step 6). Apps declare ReplicationSource/ReplicationDestination in their own folders (app-kinds).
+# Movers run unprivileged (as the app's uid, moverSecurityContext); no namespace gets the privileged-movers label.
+# Wave 1: after the rules, with the other operators.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: volsync
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  source:
+    repoURL: https://backube.github.io/helm-charts
+    chart: volsync
+    targetRevision: 0.17.0 # VolSync 0.17.0 (2026-10-21), no published advisories
+    helm:
+      valuesObject:
+        # One image for the controller and every mover, by digest (the chart's tag is the version only).
+        image: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        rclone: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        restic: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        rsync: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        rsync-tls: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        syncthing: { image: "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd" }
+        podLabels:
+          app.kubernetes.io/part-of: meru
+          meru.clockmost.com/owner: platform
+        resources:
+          requests: { cpu: 20m, memory: 64Mi }
+          limits: { memory: 256Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: volsync-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true # the CRDs are large
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
