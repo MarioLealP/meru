@@ -1,0 +1,7 @@
+# CrowdSec's own pieces next to the official chart (platform/crowdsec.yaml): secrets, network, the host's door.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - secrets.yaml
+  - network.yaml
+  - host-door.yaml

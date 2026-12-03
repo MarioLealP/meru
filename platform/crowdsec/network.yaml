@@ -1,0 +1,66 @@
+# Who reaches CrowdSec. Closed to everything else; out stays open (the community blocklist, the hub's rules).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crowdsec-default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# LAPI (8080): its own agent and AppSec pods, Caddy's bouncer (namespace caddy), and the node - the host's firewall
+# bouncer through host-door.yaml. Metrics (6060) and the probes: the node only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crowdsec-lapi-in
+spec:
+  podSelector:
+    matchLabels: { k8s-app: crowdsec, type: lapi }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: caddy }
+        - ipBlock: { cidr: 10.42.0.1/32 } # the node
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - ipBlock: { cidr: 10.42.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 6060 }
+---
+# AppSec (7422): Caddy only (caddy-outside forwards each request to it). Metrics and probes: the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crowdsec-appsec-in
+spec:
+  podSelector:
+    matchLabels: { k8s-app: crowdsec, type: appsec }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: caddy }
+      ports:
+        - { protocol: TCP, port: 7422 }
+    - from:
+        - ipBlock: { cidr: 10.42.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 6060 }
+---
+# The agent listens for nothing but its metrics and probes: the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crowdsec-agent-in
+spec:
+  podSelector:
+    matchLabels: { k8s-app: crowdsec, type: agent }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.42.0.1/32 }
+      ports:
+        - { protocol: TCP, port: 6060 }

@@ -1,0 +1,14 @@
+# LAPI for the host, on a fixed cluster address (as Authentik's 10.43.0.90 and Caddy's metrics 10.43.0.80/81): from the
+# cutover the host's firewall bouncer uses http://10.43.0.82:8080 and Zabbix's csec.metrics http://10.43.0.82:6060/metrics
+# (both read 127.0.0.1 today, from the host engine). Cluster-internal: never on the LAN.
+apiVersion: v1
+kind: Service
+metadata:
+  name: crowdsec-host
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.0.82
+  selector: { k8s-app: crowdsec, type: lapi }
+  ports:
+    - { name: lapi, port: 8080, targetPort: 8080, protocol: TCP }
+    - { name: metrics, port: 6060, targetPort: 6060, protocol: TCP }

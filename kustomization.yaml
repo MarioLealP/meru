@@ -80,6 +80,7 @@ resources:
   - platform/cert-manager.yaml
   - platform/cnpg.yaml
   - platform/compliance.yaml
+  - platform/crowdsec.yaml # CrowdSec for Caddy's internet pod (bans + the AppSec WAF)
   - platform/device-plugin.yaml
   - platform/eso.yaml
   - platform/falco.yaml
