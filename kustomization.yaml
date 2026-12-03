@@ -76,9 +76,11 @@ resources:
   - rbac/garage-backup-keys.yaml
   # The platform's parts - an explicit list, never discovered: each one has cluster-wide power.
   - platform/barman-cloud.yaml
+  - platform/caddy.yaml # Caddy in k3s: the LAN door and the internet door (alexander-plan.md "Caddy into k3s")
   - platform/cert-manager.yaml
   - platform/cnpg.yaml
   - platform/compliance.yaml
+  - platform/crowdsec.yaml # CrowdSec for Caddy's internet pod (bans + the AppSec WAF)
   - platform/device-plugin.yaml
   - platform/eso.yaml
   - platform/falco.yaml

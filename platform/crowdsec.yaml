@@ -1,0 +1,159 @@
+# CrowdSec in k3s (workspace alexander-plan.md "Caddy into k3s"): the engine the host ran (clockmost-infra
+# ops/host/crowdsec) as the official chart, for Caddy's internet pod (Meru/caddy caddy-outside: IP bans + the AppSec WAF).
+# Bahamut only - it is the only internet door. Same behaviour as the host engine:
+# - the only log source is caddy-outside's access log (the agent reads that pod's log files off the node, nothing else)
+# - AppSec: vpatch + generic rules in-band (block), the full OWASP CRS out-of-band (an IP that keeps tripping it is banned)
+# - the community blocklist (CAPI), decisions to Caddy's bouncer and, from the cutover, the host's firewall bouncer
+#   (it reaches LAPI on the fixed address in crowdsec/host-door.yaml, as Zabbix reads the metrics there)
+# What changed from the host, on purpose:
+# - bouncer keys are declared, not stored in the old database: the image registers BOUNCER_KEY_<name> at start, from
+#   OpenBao (crowdsec/secrets.yaml). The old database (alerts, decisions) stays behind; CAPI refills the blocklist.
+# - LAPI's own secrets are generated once inside the cluster by ESO (no one types them; Argo never re-randomises them)
+# - private-address allowlist = the hub's crowdsecurity/whitelists parser (a superset of crowdsec-allowlists.sh's list)
+# - auto-registration only from pods (10.42.0.0/16), not the chart's default of every private range
+# Pod Security "privileged": the agent mounts the node's pod-log folders (read-only), which every restricted level
+# forbids. Each pod still drops every capability and runs under RuntimeDefault seccomp; the agent's SELinux type is
+# container_logreader_t (read container logs, nothing more), not spc_t.
+# 0.24.3 / v1.8.2 = latest 2026-12-03; open advisories: GHSA-g9hc-g4w6-4mfx only (the Splunk notification plugin, unused).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crowdsec
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://crowdsecurity.github.io/helm-charts
+      chart: crowdsec
+      targetRevision: 0.24.3
+      helm:
+        releaseName: crowdsec
+        skipTests: true # the chart's three curl test pods (Argo skips test hooks anyway; this says so)
+        valuesObject:
+          container_runtime: containerd
+          image:
+            tag: v1.8.2@sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4
+            pullPolicy: IfNotPresent
+          podLabels:
+            meru.clockmost.com/owner: platform
+          # csLapiSecret + registrationToken: ESO's generated Secret (crowdsec/secrets.yaml), not the chart's random one.
+          secrets:
+            externalSecret:
+              name: crowdsec-lapi
+          config:
+            config.yaml.local: |
+              db_config:
+                use_wal: true
+              api:
+                server:
+                  auto_registration:
+                    enabled: true
+                    token: "${REGISTRATION_TOKEN}"
+                    allowed_ranges:
+                      - "10.42.0.0/16"
+          lapi:
+            envFrom:
+              - secretRef: { name: crowdsec-bouncers } # BOUNCER_KEY_caddy, BOUNCER_KEY_firewall
+            env:
+              - { name: TZ, value: Europe/Lisbon }
+            persistentVolume:
+              data: { enabled: true, storageClassName: local, size: 1Gi }
+              config: { enabled: true, storageClassName: local, size: 100Mi }
+            podSecurityContext: &pod
+              seccompProfile: { type: RuntimeDefault }
+            securityContext: &container
+              allowPrivilegeEscalation: false
+              privileged: false
+              capabilities: { drop: [ALL] }
+            # No CPU limits (they throttle on an idle machine); the chart's 500m/500Mi requests are far over use.
+            resources:
+              requests: { cpu: 20m, memory: 96Mi }
+              limits: { cpu: null, memory: 384Mi }
+          agent:
+            # Only caddy-outside's log: the two pod-log folders, read-only, instead of the chart's whole /var/log.
+            hostVarLog: false
+            acquisition: []
+            additionalAcquisition:
+              - source: file
+                filenames:
+                  - /var/log/containers/caddy-outside-*_caddy_*.log
+                force_inotify: true
+                poll_without_inotify: false
+                labels:
+                  type: containerd
+                  program: caddy
+            extraVolumes:
+              - { name: containers, hostPath: { path: /var/log/containers, type: Directory } }
+              - { name: pods, hostPath: { path: /var/log/pods, type: Directory } }
+            extraVolumeMounts:
+              - { name: containers, mountPath: /var/log/containers, readOnly: true }
+              - { name: pods, mountPath: /var/log/pods, readOnly: true }
+            env:
+              - name: COLLECTIONS
+                value: >-
+                  crowdsecurity/caddy crowdsecurity/base-http-scenarios crowdsecurity/http-cve
+                  crowdsecurity/whitelist-good-actors
+              - { name: PARSERS, value: crowdsecurity/cri-logs crowdsecurity/whitelists }
+              - { name: TZ, value: Europe/Lisbon }
+            podSecurityContext:
+              seccompProfile: { type: RuntimeDefault }
+              seLinuxOptions: { type: container_logreader_t }
+            securityContext: *container
+            resources:
+              requests: { cpu: 20m, memory: 96Mi }
+              limits: { cpu: null, memory: 256Mi }
+          appsec:
+            enabled: true
+            acquisitions:
+              - source: appsec
+                listen_addr: 0.0.0.0:7422
+                path: /
+                appsec_configs:
+                  - clockmost/appsec-default
+                  - crowdsecurity/crs
+                labels:
+                  type: appsec
+            # The host's appsec-default without crowdsecurity/experimental-* (dropped 2026-08-29: it flooded
+            # out-of-band alerts for legitimate no-User-Agent traffic). Own name, so the hub's copy never replaces it.
+            configs:
+              clockmost-appsec-default.yaml: |
+                name: clockmost/appsec-default
+                default_remediation: ban
+                inband_rules:
+                  - crowdsecurity/base-config
+                  - crowdsecurity/vpatch-*
+                  - crowdsecurity/generic-*
+                outofband_rules:
+                  - crowdsecurity/appsec-generic-test
+            env:
+              - name: COLLECTIONS
+                value: >-
+                  crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules crowdsecurity/appsec-crs
+              - { name: TZ, value: Europe/Lisbon }
+            podSecurityContext: *pod
+            securityContext: *container
+            resources:
+              requests: { cpu: 20m, memory: 128Mi }
+              limits: { cpu: null, memory: 512Mi }
+    - repoURL: https://git.clockmost.com/Meru/meru.git
+      targetRevision: main
+      path: platform/crowdsec
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crowdsec
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # privileged: the agent's read-only pod-log mounts (see the top). part-of=meru lets ESO's shared OpenBao login
+    # (role meru-eso) read this namespace's own entries, apps/meru/crowdsec/eso/*.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }

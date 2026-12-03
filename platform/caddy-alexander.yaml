@@ -1,0 +1,41 @@
+# Caddy in k3s (workspace alexander-plan.md "Caddy into k3s"): Meru/caddy's chart (deploy/chart) with cluster: alexander.
+# Alexander: one pod, the LAN + VPN web door on 192.168.10.111. Listed in clusters/alexander/kustomization.yaml.
+# deploy/release.yaml is a values file: each image meru-release builds and signs reaches the pods with no other change.
+# Caddy is no Meru app on Alexander (its marker places it on Bahamut only), so this Application makes the namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: caddy
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://git.clockmost.com/Meru/caddy.git # public; the LAN via cluster DNS
+      targetRevision: main
+      path: deploy/chart
+      helm:
+        releaseName: caddy
+        valueFiles:
+          - $caddy/deploy/release.yaml
+        valuesObject:
+          cluster: alexander
+    - repoURL: https://git.clockmost.com/Meru/caddy.git
+      targetRevision: main
+      ref: caddy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: caddy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
