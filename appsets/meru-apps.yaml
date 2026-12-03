@@ -118,7 +118,7 @@ spec:
       {{- /* Builds run on Bahamut only: the code, the runners and Zot's pushes live there. */}}
       {{- if and .build (eq .values.cluster "bahamut") }}
         - repoURL: https://git.clockmost.com/Meru/sindri.git
-          targetRevision: sindri-build-0.11.1
+          targetRevision: sindri-build-0.12.0
           path: charts/sindri-build
           helm:
             releaseName: {{ printf "%s-build" .repository | quote }}
