@@ -102,7 +102,7 @@ spec:
         # Meru's baseline for the namespace (Meru/nuwa charts/meru-baseline): closed-by-default network policies,
         # pinned here by the platform - the app's repo can't change or turn them off.
         - repoURL: https://git.clockmost.com/Meru/nuwa.git
-          targetRevision: meru-baseline-0.3.0
+          targetRevision: meru-baseline-0.4.0
           path: charts/meru-baseline
           helm:
             releaseName: {{ printf "%s-baseline" .repository | quote }}
@@ -118,7 +118,7 @@ spec:
       {{- /* Builds run on Bahamut only: the code, the runners and Zot's pushes live there. */}}
       {{- if and .build (eq .values.cluster "bahamut") }}
         - repoURL: https://git.clockmost.com/Meru/sindri.git
-          targetRevision: sindri-build-0.12.0
+          targetRevision: sindri-build-0.13.0
           path: charts/sindri-build
           helm:
             releaseName: {{ printf "%s-build" .repository | quote }}
