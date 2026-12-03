@@ -77,8 +77,13 @@ spec:
               - source: file
                 filenames:
                   - /var/log/containers/caddy-outside-*_caddy_*.log
-                force_inotify: true
-                poll_without_inotify: false
+                # Find and follow the file by polling, not inotify: the container_logreader_t SELinux type may list
+                # and read the log folders but not watch them, and a failed folder watch skips the whole pattern
+                # (crowdsec v1.8.2 pkg/acquisition/modules/file/config.go). Polling also follows the kubelet's
+                # rotation behind the /var/log/containers symlink. New files show up within 30 s.
+                force_inotify: false
+                discovery_poll_enable: true
+                poll_without_inotify: true
                 labels:
                   type: containerd
                   program: caddy
