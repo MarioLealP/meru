@@ -3,6 +3,7 @@
 #  - DNS: CoreDNS.
 #  - Bahamut 192.168.10.110:443: Caddy, the front door of Gitea (git.clockmost.com resolves to it through CoreDNS) and
 #    later of the other APIs Tofu manages.
+#  - namespace caddy, 443: the same front door once the Caddy pods own the node's 443 (stage 2).
 #  - Alexander 192.168.10.111:8204: OpenBao's pod port (OpenBao runs on Alexander's k3s since 2026-12-02), for
 #    Meru/tofu's openbao/ project. What a pod may do there is its OpenBao role's call: the runner's (PR code) reads
 #    settings only; openbao-apply's writes, and runs main only.
@@ -35,6 +36,13 @@ spec:
     - to:
         - ipBlock:
             cidr: 192.168.10.110/32
+      ports:
+        - { protocol: TCP, port: 443 }
+    # The same Caddy once its pods own the node's 443: kube-proxy rewrites node:443 to the pod before the policy looks.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: caddy
       ports:
         - { protocol: TCP, port: 443 }
     - to:
