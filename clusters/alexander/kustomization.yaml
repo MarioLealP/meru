@@ -25,6 +25,7 @@ resources:
   - ../../platform/volsync.yaml # Gitea's repo copy to Bahamut (alexander-plan.md step 6)
   - ../../platform/openbao-db.yaml # OpenBao's database (alexander-plan.md "OpenBao move")
   - ../../platform/openbao.yaml # OpenBao itself, the official chart (alexander-plan.md "OpenBao move")
+  - ../../platform/caddy-alexander.yaml # Caddy, the LAN web door on 192.168.10.111 (alexander-plan.md "Caddy into k3s")
 patches:
   - target:
       kind: ApplicationSet

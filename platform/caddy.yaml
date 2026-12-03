@@ -1,0 +1,37 @@
+# Caddy in k3s (workspace alexander-plan.md "Caddy into k3s"): Meru/caddy's chart (deploy/chart) with cluster: bahamut.
+# Bahamut: caddy-lan (every site, LAN + VPN, 80/443 on 192.168.10.110) and caddy-outside (the tunnel and headscale).
+# Listed in the root kustomization.yaml (Bahamut's Argo).
+# deploy/release.yaml is a values file: each image meru-release builds and signs reaches the pods with no other change.
+# The namespace is app-caddy's (the Meru app that builds the image; appsets/meru-apps.yaml makes it with Meru's labels
+# and baseline), so this Application doesn't create or label it: two owners would fight over its labels. Its part-of=meru
+# label is what lets ESO's OpenBao login (role meru-eso) serve it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: caddy
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://git.clockmost.com/Meru/caddy.git # public; the LAN via cluster DNS
+      targetRevision: main
+      path: deploy/chart
+      helm:
+        releaseName: caddy
+        valueFiles:
+          - $caddy/deploy/release.yaml
+        valuesObject:
+          cluster: bahamut
+    - repoURL: https://git.clockmost.com/Meru/caddy.git
+      targetRevision: main
+      ref: caddy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: caddy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
