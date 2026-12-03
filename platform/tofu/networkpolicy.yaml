@@ -3,8 +3,9 @@
 #  - DNS: CoreDNS.
 #  - Bahamut 192.168.10.110:443: Caddy, the front door of Gitea (git.clockmost.com resolves to it through CoreDNS) and
 #    later of the other APIs Tofu manages.
-#  - Bahamut 192.168.10.110:8204: OpenBao's pod port, for Meru/tofu's openbao/ project. What a pod may do there is its
-#    OpenBao role's call: the runner's (PR code) reads settings only; openbao-apply's writes, and runs main only.
+#  - Alexander 192.168.10.111:8204: OpenBao's pod port (OpenBao runs on Alexander's k3s since 2026-12-02), for
+#    Meru/tofu's openbao/ project. What a pod may do there is its OpenBao role's call: the runner's (PR code) reads
+#    settings only; openbao-apply's writes, and runs main only.
 #  - namespace garage, 3900: the S3 API (the Service's 80 is DNATed to the pod's 3900 before the policy sees it) - state.
 #  - public addresses, 443 only: provider downloads (registry.opentofu.org, github.com release assets). The committed
 #    lock file pins every provider's hashes, so a changed download fails `tofu init`; the LAN, the cluster (10.42/16),
@@ -36,6 +37,10 @@ spec:
             cidr: 192.168.10.110/32
       ports:
         - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock:
+            cidr: 192.168.10.111/32
+      ports:
         - { protocol: TCP, port: 8204 }
     - to:
         - namespaceSelector:
