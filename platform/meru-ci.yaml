@@ -15,7 +15,7 @@ spec:
   project: platform
   source:
     repoURL: https://git.clockmost.com/Meru/sindri.git
-    targetRevision: sindri-build-0.12.0
+    targetRevision: sindri-build-0.13.0
     path: charts/sindri-build
     helm:
       releaseName: meru-build
@@ -54,7 +54,7 @@ spec:
   project: platform
   source:
     repoURL: https://git.clockmost.com/Meru/sindri.git
-    targetRevision: sindri-build-0.12.0
+    targetRevision: sindri-build-0.13.0
     path: charts/sindri-build
     helm:
       releaseName: nuwa-build
@@ -92,7 +92,7 @@ spec:
   project: platform
   source:
     repoURL: https://git.clockmost.com/Meru/sindri.git
-    targetRevision: sindri-build-0.12.0
+    targetRevision: sindri-build-0.13.0
     path: charts/sindri-build
     helm:
       releaseName: nuwa-base-build
@@ -130,7 +130,7 @@ spec:
   project: platform
   source:
     repoURL: https://git.clockmost.com/Meru/sindri.git
-    targetRevision: sindri-build-0.12.0
+    targetRevision: sindri-build-0.13.0
     path: charts/sindri-build
     helm:
       releaseName: requests-build
