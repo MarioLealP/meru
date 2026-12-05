@@ -1,0 +1,21 @@
+# Zabbix-config's fence: where its Application may read from and deploy to - its own repo plus the
+# Nüwa and Sindri charts, into exactly its two namespaces, which it may also create.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: meru-zabbix-config
+  namespace: argocd
+spec:
+  description: "Zabbix-config - zabbix-config - Zabbix templates and settings as code, applied by Ansible from its own runner"
+  sourceRepos:
+    - https://git.clockmost.com/Meru/zabbix-config.git
+    - https://git.clockmost.com/Meru/nuwa.git
+    - https://git.clockmost.com/Meru/sindri.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: zabbix-config
+    - server: https://kubernetes.default.svc
+      namespace: zabbix-config-build
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace, name: zabbix-config }
+    - { group: "", kind: Namespace, name: zabbix-config-build }
