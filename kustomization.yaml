@@ -58,6 +58,7 @@ resources:
   - projects/felt-hermes.yaml
   - projects/hindsight.yaml
   - projects/minecraft.yaml
+  - projects/zabbix-config.yaml
   - appsets/meru-apps.yaml
   - appsets/meru-databases.yaml
   - appsets/meru-envs.yaml
