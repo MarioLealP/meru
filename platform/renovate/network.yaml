@@ -1,0 +1,39 @@
+# Renovate's fence. Nothing connects to it. Out, nothing else:
+#  - DNS: CoreDNS.
+#  - Bahamut 192.168.10.110:443: Caddy, the front door of Gitea and Zot (git/zot.clockmost.com resolve to it through
+#    CoreDNS), and namespace caddy 443: the same Caddy once kube-proxy rewrites node:443 to its pod (as tofu-runner).
+#  - public addresses, 443 only: the registries, release pages and changelogs it looks up. The LAN, the cluster
+#    (10.42/16), the node and link-local stay out of reach.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: renovate
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock:
+            cidr: 192.168.10.110/32
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: caddy }
+      ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
+      ports:
+        - { protocol: TCP, port: 443 }

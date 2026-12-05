@@ -91,6 +91,7 @@ resources:
   - platform/rancher.yaml
   - platform/rancher-backup.yaml
   - platform/reloader.yaml
+  - platform/renovate.yaml # dependency update PRs, weekly (was the host timer clockmost-renovate)
   - platform/temporal.yaml
   - platform/temporal-db.yaml
   - platform/tofu.yaml
