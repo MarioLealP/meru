@@ -19,6 +19,7 @@ spec:
     - https://github.com/kubernetes-csi/external-snapshotter # snapshot-crds
     - https://cloudnative-pg.github.io/charts
     - https://crowdsecurity.github.io/helm-charts # crowdsec (Caddy's internet pod)
+    - https://docs.renovatebot.com/helm-charts # renovate (Bahamut)
     - https://falcosecurity.github.io/charts
     - https://go.temporal.io/helm-charts
     - https://kedacore.github.io/charts

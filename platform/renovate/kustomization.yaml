@@ -1,0 +1,6 @@
+# Renovate's own pieces next to the official chart (platform/renovate.yaml): secrets, network.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - secrets.yaml
+  - network.yaml

@@ -1,0 +1,104 @@
+# Renovate (dependency update PRs) in k3s - workspace retire-infra-repo-plan.md phase 3. Replaces the host timer
+# clockmost-renovate (clockmost-infra ops/renovate, a weekly podman run). Same job, same scope:
+# - Sundays 04:30 Lisbon, inside every repo's own window (renovate.json "* 0-5 * * 0")
+# - scans the repos with a renovate.json: MarioGLealP/clockmost-infra, pkgs/*, the Meru repos that opt in
+# - Gitea bot renovate-bot; a read-only github.com token only for changelog links. Both from OpenBao
+#   apps/meru/renovate/eso/env (renovate/secrets.yaml) - the values the host had, moved by a slip, never retyped
+# Bahamut only: a run takes 1-2 GB of memory. The official chart (a CronJob), its image pinned by tag@digest here; a
+# chart bump shows on Meru/meru's Dependency Dashboard like every platform chart - bump chart and image together.
+# Exception to STANDARDS (read-only root): Renovate installs the tools a repo needs (uv, cargo, node...) into the
+# image's /opt/containerbase at run time; an emptyDir there would hide the tools the image ships (git included).
+# Everything else is restricted: non-root, no capabilities, RuntimeDefault seccomp, no service account token.
+# 47.2.2 / 45.3.3 = newest release >= 7 days old on 2026-12-05; no open advisory for 45.x.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: renovate
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3" # after ESO (1)
+spec:
+  project: platform
+  sources:
+    - repoURL: https://docs.renovatebot.com/helm-charts
+      chart: renovate
+      targetRevision: 47.2.2
+      helm:
+        releaseName: renovate
+        valuesObject:
+          image:
+            registry: ghcr.io
+            repository: renovatebot/renovate
+            tag: 45.3.3@sha256:3ea48c36d81b51ed1f63322f700b74047d5197e2b863b349122ddec4e48b5652
+          cronjob:
+            schedule: "30 4 * * 0"
+            timeZone: Europe/Lisbon
+            concurrencyPolicy: Forbid
+            successfulJobsHistoryLimit: 1
+            failedJobsHistoryLimit: 1
+            jobBackoffLimit: 1 # one retry; the chart drops 0 and Kubernetes' default is 6
+            activeDeadlineSeconds: 3600
+            ttlSecondsAfterFinished: 604800 # keep a week of logs
+          pod:
+            labels:
+              meru.clockmost.com/owner: platform
+          renovate:
+            config: |
+              {
+                "platform": "gitea",
+                "endpoint": "https://git.clockmost.com/",
+                "gitAuthor": "Renovate Bot <renovate-bot@clockmost.local>",
+                "onboarding": false,
+                "requireConfig": "required",
+                "autodiscover": true,
+                "autodiscoverFilter": ["MarioGLealP/clockmost-infra", "pkgs/**", "Meru/**"]
+              }
+            # The clone and cache folder (RENOVATE_BASE_DIR), kept between runs as the host's podman volume was.
+            persistence:
+              cache:
+                enabled: true
+                storageClass: local
+                storageSize: 5Gi
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 12021 # the image's ubuntu user
+              allowPrivilegeEscalation: false
+              capabilities: { drop: [ALL] }
+              seccompProfile: { type: RuntimeDefault }
+          env:
+            LOG_LEVEL: info
+            RENOVATE_BASE_DIR: /tmp/renovate
+          envFrom:
+            - secretRef:
+                name: renovate-env # renovate/secrets.yaml
+          automountServiceAccountToken: false
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 3Gi }
+          securityContext: # the pod's
+            runAsNonRoot: true
+            fsGroup: 12021
+            seccompProfile: { type: RuntimeDefault }
+    # Its own pieces: OpenBao login + the Secret, the network fence.
+    - repoURL: https://git.clockmost.com/Meru/meru.git
+      targetRevision: main
+      path: platform/renovate
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: renovate
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # part-of=meru lets ESO's shared OpenBao login (role meru-eso) read this namespace's own entries,
+    # apps/meru/renovate/eso/*.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
