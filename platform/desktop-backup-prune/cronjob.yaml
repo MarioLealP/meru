@@ -1,0 +1,81 @@
+# Daily cleanup of the desktop's restic repo, through Bahamut's cleanup door (Meru/caddy: desktop-backup-admin, only
+# 192.168.10.111). Same rule the desktop ran itself before the move: its `linux` snapshots, per host, 2 daily + 1
+# monthly. Then `restic check` (structure only, no data read): a damaged repo fails the run.
+# Midday: the desktop backs up at 20:00, so the two never hold the lock together (--retry-lock covers a late one).
+# Zabbix doesn't watch Alexander's CronJobs yet (backlog t_fdc82711); Bahamut's desktop-backup-check fails when the
+# snapshots pile up, which is what a stopped cleanup looks like from there.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: desktop-backup-prune
+  labels:
+    app.kubernetes.io/name: desktop-backup-prune
+    app.kubernetes.io/part-of: meru
+    meru.clockmost.com/owner: platform
+spec:
+  schedule: "30 13 * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 7200
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: desktop-backup-prune
+            app.kubernetes.io/part-of: meru
+            meru.clockmost.com/owner: platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: prune
+              # restic 0.20.0 = newest release >= 7 days old on 2026-12-05; no published advisories.
+              image: docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -eu
+                  restic forget --retry-lock 30m --tag linux --group-by host,tags \
+                    --keep-daily 2 --keep-monthly 1 --prune
+                  restic check --retry-lock 30m
+                  restic snapshots --compact
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: rest:https://desktop-backup-admin.clockmost.com/restic-desktop/
+                - name: RESTIC_REST_USERNAME
+                  value: admin
+                - name: RESTIC_CACHE_DIR
+                  value: /cache
+                - name: HOME
+                  value: /tmp
+                - name: TZ
+                  value: Europe/Lisbon
+              envFrom:
+                - secretRef: { name: desktop-backup-prune } # RESTIC_PASSWORD, RESTIC_REST_PASSWORD
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 1Gi }
+              volumeMounts:
+                - { name: cache, mountPath: /cache }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: cache # restic's index/tree cache, rebuilt each run
+              emptyDir: { sizeLimit: 2Gi }
+            - name: tmp
+              emptyDir: { sizeLimit: 64Mi }

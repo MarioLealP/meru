@@ -1,0 +1,70 @@
+# Hourly: are the desktop's snapshots arriving, and is Alexander's cleanup keeping up? Reads the desktop-backup app's
+# volume read-only, as the user rest-server writes as (10001: the repo is 0700/0600). The image is the app's own
+# rest-server image (alpine: sh + find) - bump it together with Meru/desktop-backup's.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: desktop-backup-check
+  labels:
+    app.kubernetes.io/name: desktop-backup-check
+    app.kubernetes.io/part-of: meru
+    meru.clockmost.com/owner: platform
+spec:
+  schedule: "17 * * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # a failed check is the answer, not a glitch to retry
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: desktop-backup-check
+            app.kubernetes.io/part-of: meru
+            meru.clockmost.com/owner: platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: check
+              image: docker.io/restic/rest-server:0.15.0@sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -eu
+                  dir=/data/restic-desktop/snapshots
+                  [ -d "$dir" ] || { echo "FAIL: no $dir - the repo isn't where the desktop writes"; exit 1; }
+                  total=$(find "$dir" -type f | wc -l)
+                  fresh=$(find "$dir" -type f -mmin -2160 | wc -l)
+                  echo "snapshots: $total, newer than 36 h: $fresh"
+                  if [ "$fresh" -eq 0 ]; then
+                    echo "FAIL: no snapshot in 36 h - the desktop's backups stopped arriving"; exit 1
+                  fi
+                  if [ "$total" -gt 13 ]; then
+                    echo "FAIL: $total snapshots - Alexander's cleanup (desktop-backup-prune) stopped"; exit 1
+                  fi
+                  echo ok
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { memory: 64Mi }
+              volumeMounts:
+                - { name: data, mountPath: /data, readOnly: true }
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: desktop-backup-data # the app's volume (nuwa-app: <name>-<volume>)
+                readOnly: true
