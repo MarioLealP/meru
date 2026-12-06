@@ -59,7 +59,7 @@ spec:
       containers:
         - name: runner
           # gitea/runner 6.0.0 (2026-11-11), the multi-arch index; the same repository the Sindri runners use.
-          image: docker.io/gitea/runner:6.0.0@sha256:f9a1f17484398b861c25a763b81febfb394b17b72e0522c25d8067d7b484f347
+          image: docker.io/gitea/runner:6.1.0@sha256:09501115b020db95120141bd79ef51fb310f18ef6190f082f8b48a6170c08a2e
           imagePullPolicy: IfNotPresent
           env:
             - { name: HOME, value: /data }
