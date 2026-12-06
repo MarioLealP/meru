@@ -73,7 +73,7 @@ spec:
                         signIn:
                           resolvers:
                             # Authentik already lets only clockmost-admins in; the trial has no user catalog to match.
-                            - resolver: preferredUsernameMatchingUserEntityName
+                            - resolver: emailLocalPartMatchingUserEntityName
                               dangerouslyAllowSignInWithoutUserInCatalog: true
             - package: oci://quay.io/rhdh/backstage-community-plugin-analytics-provider-segment@sha256:07d8b37458a85f91cce67801aa9754861a2e05c2fd90a1101123fd4e4a11808d
               enabled: false
