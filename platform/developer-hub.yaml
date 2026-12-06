@@ -70,6 +70,8 @@ spec:
                         clientId: developer-hub
                         clientSecret: ${AUTH_OIDC_CLIENT_SECRET}
                         prompt: auto
+                        # Authentik sends a verified email only under this scope (Meru/authentik blueprints/developer-hub.yaml).
+                        additionalScopes: devhub_email
                         signIn:
                           resolvers:
                             # Authentik already lets only clockmost-admins in; the trial has no user catalog to match.
