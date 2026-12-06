@@ -57,6 +57,24 @@ spec:
             type: emptyDir # re-pulled from quay.io at every start; no PVC to look after for a trial
             emptyDir: { sizeLimit: 3Gi }
           plugins:
+            # The OIDC login is a plugin in 2.1 and ships off; its config lives here with it (the provider block
+            # replaces the catalog's default one, which reads OIDC_* variables we don't set).
+            - package: oci://quay.io/rhdh/backstage-plugin-auth-backend-module-oidc-provider@sha256:9d0bb5e1d9f530fbd3d04643cc81a698c3490e7ec182aef63e4f2f4a7df32ece
+              enabled: true
+              pluginConfig:
+                auth:
+                  providers:
+                    oidc:
+                      production:
+                        metadataUrl: https://auth.clockmost.com/application/o/developer-hub/.well-known/openid-configuration
+                        clientId: developer-hub
+                        clientSecret: ${AUTH_OIDC_CLIENT_SECRET}
+                        prompt: auto
+                        signIn:
+                          resolvers:
+                            # Authentik already lets only clockmost-admins in; the trial has no user catalog to match.
+                            - resolver: preferredUsernameMatchingUserEntityName
+                              dangerouslyAllowSignInWithoutUserInCatalog: true
             - package: oci://quay.io/rhdh/backstage-community-plugin-analytics-provider-segment@sha256:07d8b37458a85f91cce67801aa9754861a2e05c2fd90a1101123fd4e4a11808d
               enabled: false
             - package: oci://quay.io/rhdh/red-hat-developer-hub-backstage-plugin-analytics-module-adoption-insights@sha256:510235bf9d3b6ba980482464e4dadb5b4a7aef10bd819231a8492b3c3b3f3d23
@@ -92,18 +110,6 @@ spec:
             environment: production
             session:
               secret: ${AUTH_SESSION_SECRET}
-            providers:
-              oidc:
-                production:
-                  metadataUrl: https://auth.clockmost.com/application/o/developer-hub/.well-known/openid-configuration
-                  clientId: developer-hub
-                  clientSecret: ${AUTH_OIDC_CLIENT_SECRET}
-                  prompt: auto
-                  signIn:
-                    resolvers:
-                      # Authentik already lets only clockmost-admins in; the trial has no user catalog to match.
-                      - resolver: preferredUsernameMatchingUserEntityName
-                        dangerouslyAllowSignInWithoutUserInCatalog: true
         postgresql:
           enabled: false
           # The chart's wait-for-db init container runs this image even with an outside database: the CNPG one below.
