@@ -73,6 +73,9 @@ spec:
             repository: { DEFAULT_PRIVATE: private }
             repository.pull-request: { DEFAULT_MERGE_STYLE: merge }
             actions: { ENABLED: true }
+            # Authorized Integrations fetch the issuer's discovery doc + JWKS; private addresses are refused unless
+            # listed. Authentik (test 1, Meru/authentik blueprints/forgejo-agents.yaml) answers via Bahamut's Caddy.
+            authorized_integration: { ALLOWED_DOMAINS: auth.clockmost.com }
             # Bahamut's Caddy forwards the client; record the real address.
             security: { REVERSE_PROXY_TRUSTED_PROXIES: "192.168.10.110/32" }
             session: { PROVIDER: db }
