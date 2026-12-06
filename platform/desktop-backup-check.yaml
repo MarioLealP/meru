@@ -1,0 +1,33 @@
+# The desktop backup's watchdog on Bahamut (workspace retire-infra-repo-plan.md phase 3 step 2; replaces the host timer
+# desktop-backup-staleness, clockmost-infra ops/desktop-backup). An hourly CronJob in the desktop-backup app's
+# namespace that reads only file dates and counts in the repo's snapshots/ folder (snapshot files are encrypted - no
+# repo key here) and fails when:
+# - no snapshot is newer than 36 h: the desktop's backups stopped arriving
+# - more than 13 snapshots: Alexander's cleanup (platform/desktop-backup-prune.yaml) stopped. 11 on 2026-12-05: the
+#   Windows desktop's old ones (never pruned, not tagged linux) + the Linux 2 daily/1 monthly; a day's new one before
+#   the prune and the monthly make 13 at most, so it fires about two days after the cleanup stops
+# Zabbix watches its last success (clockmost k3s template, CronJob discovery).
+# Bahamut only: the volume is there. Listed in kustomization.yaml (Bahamut's root).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: desktop-backup-check
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  source:
+    repoURL: https://git.clockmost.com/Meru/meru.git
+    targetRevision: main
+    path: platform/desktop-backup-check
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: desktop-backup # the app's own namespace (Meru/desktop-backup makes it), for its volume
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }

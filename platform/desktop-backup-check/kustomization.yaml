@@ -1,0 +1,6 @@
+# The desktop backup's watchdog (platform/desktop-backup-check.yaml): the CronJob and its network fence.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cronjob.yaml
+  - network.yaml

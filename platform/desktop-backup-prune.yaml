@@ -1,0 +1,36 @@
+# The desktop backup's cleanup on Alexander (workspace retire-infra-repo-plan.md phase 3 step 2). The desktop writes
+# to Bahamut's rest-server through an append-only door, so it can't delete; this job does, with its own restic key
+# (the desktop added it with restic key add; revoke there with restic key remove) through the cleanup door, which
+# Caddy opens to 192.168.10.111 only. Daily: restic forget --prune, 2 daily + 1 monthly (what the desktop kept itself
+# before), then restic check. The key lives on Alexander so a break-in on Bahamut, the internet door, finds only
+# encrypted files there. Listed in clusters/alexander/kustomization.yaml; makes its own namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: desktop-backup-prune
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3" # after ESO (1)
+spec:
+  project: platform
+  source:
+    repoURL: https://git.clockmost.com/Meru/meru.git
+    targetRevision: main
+    path: platform/desktop-backup-prune
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: desktop-backup-prune
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
