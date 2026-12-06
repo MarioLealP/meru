@@ -1,0 +1,248 @@
+# Red Hat Developer Hub (community build of Backstage) - a TRIAL (workspace runbook retire-infra-repo-plan.md, phase 5a
+# "request page = B"): does Red Hat's own chart run on our k3s under the house rules, and can it log in through
+# Authentik. If it passes, a later PR adds the request form; if not, this file goes and nothing else changes.
+# https://devhub.clockmost.com, LAN + VPN only (Meru/caddy), no forward-auth: it has its own Authentik login.
+#
+# - Login: Authentik's `developer-hub` OIDC client (Meru/authentik blueprints/developer-hub.yaml), clockmost-admins
+#   only. Its client secret is Authentik's own, copied to OpenBao apps/meru/developer-hub/eso/developer-hub-oidc by
+#   meru-oidc-secret.sh (admin session) and brought here by ESO. Until then the pod waits for the Secret.
+# - Backstage's own secrets (service-to-service key, login session key) are made once here by ESO and never refreshed:
+#   losing them only logs everyone out.
+# - Database: its own CNPG cluster below, one database, a schema per plugin (the owner has no CREATEDB). No backup:
+#   it holds nothing that isn't in git or rebuilt on start.
+# - Plugins come from Red Hat's catalog image (pinned below) and are pulled from quay.io by the chart's init container
+#   at every start. Off: the Segment telemetry plugin, the AI assistant sidecar, adoption insights.
+# - Red Hat supports this chart on OpenShift and the big clouds' Kubernetes, not k3s: that is what the trial checks.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: developer-hub
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  source:
+    repoURL: https://redhat-developer.github.io/rhdh-chart
+    chart: redhat-developer-hub
+    # 3.4.x = Developer Hub 2.1, the newest the community image has (2.1.0, 2026-11-09); 3.5.x already targets 2.2.
+    targetRevision: 3.4.22
+    helm:
+      releaseName: developer-hub
+      valuesObject:
+        host: devhub.clockmost.com
+        openshift:
+          route: { enabled: false } # host Caddy routes to the Service
+        image:
+          registry: quay.io
+          repository: rhdh-community/rhdh
+          tag: 2.1.0
+          digest: sha256:f11bc482c4d9271fc076c57c97ee224b1082e25df9fbb02e2a862da0cdf1b7a7
+        catalogIndex:
+          image:
+            registry: quay.io
+            repository: rhdh/plugin-catalog-index
+            tag: "2.1"
+            digest: sha256:370f3c4e8ca8c2c175a5001b738dd7a7a039cc076d4edd99115e6efe13571de3
+        commonLabels:
+          meru.clockmost.com/owner: platform
+        podSecurityContext:
+          runAsNonRoot: true
+          seccompProfile: { type: RuntimeDefault }
+        resources:
+          requests: { cpu: 100m, memory: 1Gi }
+          limits: { memory: 2560Mi }
+        dynamicPlugins:
+          volume:
+            type: emptyDir # re-pulled from quay.io at every start; no PVC to look after for a trial
+            emptyDir: { sizeLimit: 3Gi }
+          plugins:
+            - package: oci://quay.io/rhdh/backstage-community-plugin-analytics-provider-segment@sha256:07d8b37458a85f91cce67801aa9754861a2e05c2fd90a1101123fd4e4a11808d
+              enabled: false
+            - package: oci://quay.io/rhdh/red-hat-developer-hub-backstage-plugin-analytics-module-adoption-insights@sha256:510235bf9d3b6ba980482464e4dadb5b4a7aef10bd819231a8492b3c3b3f3d23
+              enabled: false
+        intelligentAssistant:
+          enabled: false
+        test:
+          enabled: false
+        # Backstage's keys come from the generated Secret below, not the chart's random one (Argo would roll it on
+        # every render).
+        auth:
+          backend:
+            enabled: true
+            existingSecretRef: { name: developer-hub-keys, key: backend-secret }
+        extraEnv:
+          - name: AUTH_SESSION_SECRET
+            valueFrom: { secretKeyRef: { name: developer-hub-keys, key: session-secret } }
+          - name: AUTH_OIDC_CLIENT_SECRET
+            valueFrom: { secretKeyRef: { name: developer-hub-oidc, key: clientSecret } }
+        appConfig:
+          app:
+            title: Clockmost Developer Hub
+          backend:
+            database:
+              client: pg
+              pluginDivisionMode: schema
+              ensureExists: false
+              ensureSchemaExists: true
+              connection:
+                database: backstage
+          signInPage: oidc
+          auth:
+            environment: production
+            session:
+              secret: ${AUTH_SESSION_SECRET}
+            providers:
+              oidc:
+                production:
+                  metadataUrl: https://auth.clockmost.com/application/o/developer-hub/.well-known/openid-configuration
+                  clientId: developer-hub
+                  clientSecret: ${AUTH_OIDC_CLIENT_SECRET}
+                  prompt: auto
+                  signIn:
+                    resolvers:
+                      # Authentik already lets only clockmost-admins in; the trial has no user catalog to match.
+                      - resolver: preferredUsernameMatchingUserEntityName
+                        dangerouslyAllowSignInWithoutUserInCatalog: true
+        postgresql:
+          enabled: false
+          # The chart's wait-for-db init container runs this image even with an outside database: the CNPG one below.
+          image:
+            registry: ghcr.io
+            repository: cloudnative-pg/postgresql
+            tag: 16.15-202610260820-minimal-trixie
+            digest: sha256:fc189febbe8c683dcf7399b93d25af3ad7a4d74c061875db300c41f0ad85f77a
+        externalDatabase:
+          host: developer-hub-db-rw
+          port: 5432
+          user: backstage
+          existingSecretRef: { name: developer-hub-db-app, key: password } # written by CNPG
+        extraDeploy:
+          - apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: developer-hub-db
+              annotations: { argocd.argoproj.io/sync-wave: "-2" }
+            spec:
+              instances: 1
+              imageName: >-
+                ghcr.io/cloudnative-pg/postgresql:16.15-202610260820-minimal-trixie@sha256:fc189febbe8c683dcf7399b93d25af3ad7a4d74c061875db300c41f0ad85f77a
+              inheritedMetadata:
+                labels:
+                  app.kubernetes.io/name: developer-hub-db
+                  app.kubernetes.io/part-of: meru
+                  meru.clockmost.com/owner: platform
+              bootstrap:
+                initdb: { database: backstage, owner: backstage }
+              storage: { storageClass: local, size: 2Gi }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              postgresql:
+                parameters:
+                  max_connections: "100"
+                  shared_buffers: 64MB
+          # The chart's own policies close the pod both ways and let other pods in on 7007; kubelet's probes come from
+          # the node, which they don't cover (as in platform/crowdsec/network.yaml).
+          - apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: developer-hub-allow-node-probes
+            spec:
+              podSelector:
+                matchLabels: { app.kubernetes.io/name: developer-hub, app.kubernetes.io/component: backstage }
+              policyTypes: [Ingress]
+              ingress:
+                - from:
+                    - ipBlock: { cidr: 10.42.0.1/32 } # the node
+                  ports:
+                    - { protocol: TCP, port: 7007 }
+          # Backstage's two keys, generated once (refreshPolicy CreatedOnce). Letters and digits only.
+          - apiVersion: generators.external-secrets.io/v1alpha1
+            kind: Password
+            metadata:
+              name: developer-hub-key
+              annotations: { argocd.argoproj.io/sync-wave: "-2" }
+            spec:
+              length: 64
+              digits: 16
+              symbols: 0
+              noUpper: false
+              allowRepeat: true
+          - apiVersion: external-secrets.io/v1
+            kind: ExternalSecret
+            metadata:
+              name: developer-hub-keys
+              annotations: { argocd.argoproj.io/sync-wave: "-1" }
+            spec:
+              refreshPolicy: CreatedOnce
+              target: { name: developer-hub-keys, creationPolicy: Owner }
+              dataFrom:
+                - sourceRef:
+                    generatorRef:
+                      apiVersion: generators.external-secrets.io/v1alpha1
+                      kind: Password
+                      name: developer-hub-key
+                  rewrite:
+                    - regexp: { source: password, target: backend-secret }
+                - sourceRef:
+                    generatorRef:
+                      apiVersion: generators.external-secrets.io/v1alpha1
+                      kind: Password
+                      name: developer-hub-key
+                  rewrite:
+                    - regexp: { source: password, target: session-secret }
+          # ESO logs in to OpenBao as `eso` (shared role meru-eso): reads apps/meru/developer-hub/eso/* only.
+          - apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: eso
+              annotations: { argocd.argoproj.io/sync-wave: "-2" }
+            automountServiceAccountToken: false
+          - apiVersion: external-secrets.io/v1
+            kind: SecretStore
+            metadata:
+              name: openbao
+              annotations: { argocd.argoproj.io/sync-wave: "-2" }
+            spec:
+              provider:
+                vault:
+                  server: https://openbao.clockmost.internal:8204
+                  path: apps
+                  version: v2
+                  # The clockmost root CA (public), as in platform/temporal.yaml.
+                  caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJ1RENDQVQrZ0F3SUJBZ0lVZGhFWDJENlFNdkFTQnRTRzBVbXZnNi84MmJVd0NnWUlLb1pJemowRUF3TXcKSERFYU1CZ0dBMVVFQXd3UlkyeHZZMnR0YjNOMElISnZiM1FnUTBFd0hoY05Nall4TURBMk1UVTFNakkwV2hjTgpNell4TURBek1UVTFNakkwV2pBY01Sb3dHQVlEVlFRRERCRmpiRzlqYTIxdmMzUWdjbTl2ZENCRFFUQjJNQkFHCkJ5cUdTTTQ5QWdFR0JTdUJCQUFpQTJJQUJOMnNSNEdubE1IN3ArcWczZ2NOUWRzckl5T0N6REpQZnBrRDRIL3EKd2VxWEdsWHNpaWJ6b2lhWDM4NTV4R3hOQkYxbkg5dlZGamhOelB0dmZEamhSZ1ZzTXNtVGw0cG9LSDBQMU5TcgphTFdkOUwwdmw0aHdSWStpNVVEYlBXZW01YU5DTUVBd0R3WURWUjBUQVFIL0JBVXdBd0VCL3pBT0JnTlZIUThCCkFmOEVCQU1DQVFZd0hRWURWUjBPQkJZRUZNVXdMRVE1RTdpMTQrUnNBUXU2eVNLNHpGeFVNQW9HQ0NxR1NNNDkKQkFNREEyY0FNR1FDTUNmamZKczd2RThFTyt2Q21UdzJsNFFGWXV2MVRIMVlVakZ3ZWRQcHZqa1R4ZTFqZ1lWVgpFRW15WHFQU29xQjNtZ0l3TWlQMC8xRzZYRlJ4TVQraEhqMTYrdU9qdjZsM25xUHVVV29tc09RYWtQRjVpNTFVCkF3cXZ6WmpmemxyNFdVOW8KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+                  auth:
+                    kubernetes:
+                      mountPath: kubernetes
+                      role: meru-eso
+                      serviceAccountRef: { name: eso, audiences: [openbao] }
+          # The OIDC client secret. Not in an early wave: until meru-oidc-secret.sh has run it stays unsynced and only
+          # this pod waits, instead of Argo holding back everything after it.
+          - apiVersion: external-secrets.io/v1
+            kind: ExternalSecret
+            metadata:
+              name: developer-hub-oidc
+            spec:
+              refreshInterval: 5m
+              secretStoreRef: { name: openbao, kind: SecretStore }
+              target: { name: developer-hub-oidc, creationPolicy: Owner }
+              dataFrom:
+                - extract: { key: meru/developer-hub/eso/developer-hub-oidc }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: developer-hub
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }

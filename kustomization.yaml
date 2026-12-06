@@ -93,6 +93,7 @@ resources:
   - platform/rancher-backup.yaml
   - platform/reloader.yaml
   - platform/renovate.yaml # dependency update PRs, weekly (was the host timer clockmost-renovate)
+  - platform/developer-hub.yaml # trial: Red Hat Developer Hub (retire-infra-repo-plan phase 5a)
   - platform/desktop-backup-check.yaml # the desktop backup's hourly watchdog (was the host's staleness timer)
   - platform/temporal.yaml
   - platform/temporal-db.yaml
