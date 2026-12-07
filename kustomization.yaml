@@ -85,6 +85,7 @@ resources:
   - platform/crowdsec.yaml # CrowdSec for Caddy's internet pod (bans + the AppSec WAF)
   - platform/device-plugin.yaml
   - platform/eso.yaml
+  - platform/forgejo-standby.yaml # Forgejo's database follower + repo copy (the forge runs on Alexander)
   - platform/falco.yaml
   - platform/keda.yaml
   - platform/kube-state-metrics.yaml

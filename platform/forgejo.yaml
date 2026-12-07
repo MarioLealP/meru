@@ -1,16 +1,10 @@
-# Forgejo on Alexander - a TRIAL (workspace runbook retire-infra-repo-plan.md, "12-06 forge alternatives"): does
-# Forgejo fix the Gitea integration fights we keep having. The test list: (1) Forgejo 16+ "Authorized Integrations" -
-# its API takes a short-lived JWT from Authentik (agent client_credentials) instead of a stored bot token; (2) the
-# Developer Hub form opens a PR in it; (3) Renovate runs against it; (4) a CI job logs in to OpenBao with its OIDC
-# token. Gitea stays the real forge and nothing points at this; if the trial fails, this file goes and nothing else
-# changes. https://forgejo.clockmost.com through Bahamut's LAN Caddy (Meru/caddy), LAN + VPN only.
-#
-# - Forgejo 17 by digest (Authorized Integrations arrived in 16). 17 is a 3-monthly release (EOL 2027-01-28); the
-#   chart's default is the v15 LTS, which lacks the feature. The next LTS with it is v19 (2027-04).
-# - Trial shortcuts, each replaced if we switch: SQLite on the chart's own disk (the real one gets a CNPG cluster like
-#   gitea-db), no SSH door (git over HTTPS is what the tests use), no Authentik web login yet (step 2, a blueprint).
-# - No admin from the chart: under Argo its generated password would change on every render. The first admin is made
-#   once with Forgejo's own CLI (kubectl exec ... forgejo admin user create), as for Gitea.
+# Forgejo itself on Alexander: the official chart (forgejo-helm, OCI only) with its values from Meru/forgejo
+# deploy/alexander/forgejo/values.yaml, plus that repo's deploy/alexander/forgejo/k8s/ (the data volume, never pruned,
+# the network policy and the nightly repo copy - the chart has none of them). Its database is platform/forgejo-db.yaml
+# (wave 2, same namespace, which that app creates); Bahamut's copies are platform/forgejo-standby.yaml.
+# Replaces Gitea (workspace runbook retire-infra-repo-plan.md "Forgejo switch"; the trial that ran here passed its four
+# tests 2026-12-07). Until the switch it answers at forgejo.clockmost.com and Gitea stays the real forge.
+# Chart 17.3.3 (Forgejo 17); the image is pinned by digest in the values.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -20,84 +14,20 @@ metadata:
     argocd.argoproj.io/sync-wave: "3"
 spec:
   project: platform
-  source:
-    repoURL: oci://code.forgejo.org/forgejo-helm/forgejo # the official chart, OCI only
-    targetRevision: 17.3.3
-    path: .
-    helm:
-      releaseName: forgejo
-      valuesObject:
-        image:
-          registry: code.forgejo.org
-          repository: forgejo/forgejo
-          tag: "17.0.2" # the chart adds -rootless
-          digest: sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04 # 17.0.2-rootless index
-          rootless: true
-        strategy: { type: Recreate }
-        test: { enabled: false }
-        # The chart's own claim; local-path keeps the folder after a delete (Retain), so cleanup is by hand.
-        persistence: { enabled: true, create: true, claimName: forgejo-data, size: 5Gi, storageClass: local }
-        # Pod Security "restricted" (the namespace enforces it), read-only root: writes go to /data and /tmp only.
-        podSecurityContext:
-          fsGroup: 1000
-          fsGroupChangePolicy: OnRootMismatch
-          seccompProfile: { type: RuntimeDefault }
-        containerSecurityContext:
-          runAsNonRoot: true
-          runAsUser: 1000
-          runAsGroup: 1000
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities: { drop: [ALL] }
-        resources:
-          requests: { cpu: 50m, memory: 192Mi }
-          limits: { memory: 768Mi }
-        # Web: NodePort 30310 for Bahamut's Caddy (as Gitea's 30300). The SSH Service stays cluster-internal.
-        service:
-          http: { type: NodePort, clusterIP: "", nodePort: 30310, externalTrafficPolicy: Local }
-        gitea:
-          admin: { username: "" }
-          metrics: { enabled: false }
-          config:
-            APP_NAME: Clockmost Forgejo (trial)
-            server:
-              DOMAIN: forgejo.clockmost.com
-              ROOT_URL: https://forgejo.clockmost.com/
-              DISABLE_SSH: true
-              LFS_START_SERVER: true
-            service:
-              DISABLE_REGISTRATION: true
-              DEFAULT_ALLOW_CREATE_ORGANIZATION: true
-            openid: { ENABLE_OPENID_SIGNIN: false, ENABLE_OPENID_SIGNUP: false }
-            mailer: { ENABLED: false }
-            repository: { DEFAULT_PRIVATE: private }
-            repository.pull-request: { DEFAULT_MERGE_STYLE: merge }
-            actions: { ENABLED: true }
-            # Authorized Integrations fetch the issuer's discovery doc + JWKS; private addresses are refused unless
-            # listed. Authentik (test 1, Meru/authentik blueprints/forgejo-agents.yaml) answers via Bahamut's Caddy.
-            authorized_integration: { ALLOWED_DOMAINS: auth.clockmost.com }
-            # Bahamut's Caddy forwards the client; record the real address.
-            security: { REVERSE_PROXY_TRUSTED_PROXIES: "192.168.10.110/32" }
-            session: { PROVIDER: db }
-            cache: { ADAPTER: memory }
-            queue: { TYPE: level }
-        extraDeploy:
-          # Who may reach the web port: the node (kubelet probes) and Bahamut's Caddy. Out stays open (Authentik's
-          # JWKS for the JWT test, webhooks).
-          - apiVersion: networking.k8s.io/v1
-            kind: NetworkPolicy
-            metadata:
-              name: forgejo
-            spec:
-              podSelector:
-                matchLabels: { app.kubernetes.io/name: forgejo, app.kubernetes.io/instance: forgejo }
-              policyTypes: [Ingress]
-              ingress:
-                - from:
-                    - ipBlock: { cidr: 10.42.0.1/32 } # the node: kubelet probes
-                    - ipBlock: { cidr: 192.168.10.110/32 } # Bahamut: its LAN Caddy
-                  ports:
-                    - { protocol: TCP, port: 3000 }
+  sources:
+    - repoURL: oci://code.forgejo.org/forgejo-helm/forgejo # the official chart, OCI only (as the trial pulled it)
+      targetRevision: 17.3.3
+      path: .
+      helm:
+        releaseName: forgejo
+        valueFiles:
+          - $forgejo/deploy/alexander/forgejo/values.yaml
+    - repoURL: https://git.clockmost.com/Meru/forgejo.git # public; the LAN via cluster DNS
+      targetRevision: main
+      ref: forgejo
+    - repoURL: https://git.clockmost.com/Meru/forgejo.git
+      targetRevision: main
+      path: deploy/alexander/forgejo/k8s
   destination:
     server: https://kubernetes.default.svc
     namespace: forgejo
@@ -105,13 +35,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
-    managedNamespaceMetadata:
-      labels:
-        pod-security.kubernetes.io/enforce: restricted
-        app.kubernetes.io/part-of: meru
-        meru.clockmost.com/owner: platform
     retry:
       limit: 10
       backoff: { duration: 30s, factor: 2, maxDuration: 10m }

@@ -1,0 +1,35 @@
+# Forgejo's copies on Bahamut (Meru/forgejo deploy/bahamut/): forgejo-db's follower (a live copy of Alexander's
+# primary, archiving WAL + weekly base backups into Garage's pg-forgejo) and the receiver of the nightly repo copy,
+# which Bahamut's host backup keeps. Bahamut only (this root lists it; clusters/alexander doesn't). Never prunes: the
+# follower and the copy must outlive any bad commit, as gitea-db's (which rode Gitea's old app request instead).
+# The namespace is labelled part-of=meru, so OpenBao's meru-eso login lets its eso account read meru/forgejo/eso/*.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: forgejo-standby
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  source:
+    repoURL: https://git.clockmost.com/Meru/forgejo.git
+    targetRevision: main
+    path: deploy/bahamut
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: forgejo
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        app.kubernetes.io/part-of: meru
+        meru.clockmost.com/owner: platform
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 10m }
