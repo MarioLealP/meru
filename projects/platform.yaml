@@ -14,7 +14,7 @@ spec:
     - https://charts.jetstack.io
     - https://charts.rancher.io # rancher-compliance, rancher-backup
     - https://dl.gitea.com/charts # gitea (Alexander)
-    - oci://code.forgejo.org/forgejo-helm/forgejo # forgejo (Alexander, trial)
+    - oci://code.forgejo.org/forgejo-helm/forgejo # forgejo (Alexander)
     - https://openbao.github.io/openbao-helm # openbao (Alexander)
     - https://backube.github.io/helm-charts # volsync
     - https://github.com/kubernetes-csi/external-snapshotter # snapshot-crds
