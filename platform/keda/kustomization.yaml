@@ -1,0 +1,5 @@
+# KEDA's own pieces next to the official chart (platform/keda.yaml): the Forgejo queue token for the Sindri runners.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - forgejo-queue.yaml

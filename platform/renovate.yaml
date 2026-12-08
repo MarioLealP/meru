@@ -2,7 +2,7 @@
 # clockmost-renovate (clockmost-infra ops/renovate, a weekly podman run). Same job, same scope:
 # - Sundays 04:30 Lisbon, inside every repo's own window (renovate.json "* 0-5 * * 0")
 # - scans the repos with a renovate.json: MarioGLealP/clockmost-infra, pkgs/*, the Meru repos that opt in
-# - Gitea bot renovate-bot; a read-only github.com token only for changelog links. Both from OpenBao
+# - Forgejo bot renovate-bot (key: apps/meru/renovate/eso/forgejo); a read-only github.com token only for changelog links. Both from OpenBao
 #   apps/meru/renovate/eso/env (renovate/secrets.yaml) - the values the host had, moved by a slip, never retyped
 # Bahamut only: a run takes 1-2 GB of memory. The official chart (a CronJob), its image pinned by tag@digest here; a
 # chart bump shows on Meru/meru's Dependency Dashboard like every platform chart - bump chart and image together.
@@ -45,7 +45,7 @@ spec:
           renovate:
             config: |
               {
-                "platform": "gitea",
+                "platform": "forgejo",
                 "endpoint": "https://git.clockmost.com/",
                 "gitAuthor": "Renovate Bot <renovate-bot@clockmost.local>",
                 "onboarding": false,

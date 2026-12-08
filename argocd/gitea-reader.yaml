@@ -53,11 +53,11 @@ spec:
       data:
         type: git
         url: https://git.clockmost.com/Meru/
-        username: "{{ .username }}"
+        username: argocd-reader # Forgejo takes the key as the password; the entry holds the key only
         password: "{{ .token }}"
   dataFrom:
     - extract:
-        key: meru/argocd/eso/gitea
+        key: meru/argocd/eso/forgejo
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -80,4 +80,4 @@ spec:
         token: "{{ .token }}"
   dataFrom:
     - extract:
-        key: meru/argocd/eso/gitea
+        key: meru/argocd/eso/forgejo

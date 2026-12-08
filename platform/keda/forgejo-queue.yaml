@@ -1,0 +1,63 @@
+# The token KEDA's `forgejo-runner` scaler sends to Forgejo for every app's ScaledJob (Meru/sindri sindri-build 0.15.0:
+# each app's trigger reads Meru/<app>'s job queue). Kept here, in KEDA's namespace, as a ClusterTriggerAuthentication:
+# KEDA may read Secrets in its own namespace only (platform/keda.yaml), and the token never sits in a build namespace
+# where CI jobs run.
+# - Value: Forgejo robot keda-queue, an owner of Meru (Forgejo shows a repo's queue to owners only) with a
+#   read:repository token. Written to OpenBao apps/meru/keda/eso/forgejo-queue (property `token`) by the robot-key
+#   Job at the switch, never by hand.
+# - Accepted risk (Forgejo has no runner-only scope yet): a Meru owner's read token can also fetch a runner
+#   registration token, so whoever holds it could attach a runner and take CI jobs. Same reach as Shikigami's token
+#   today; it lives only here and in OpenBao.
+# - OpenBao login meru-keda-eso (Meru/tofu openbao/keda.tf): eso@keda reads apps/meru/keda/eso/* only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+automountServiceAccountToken: false # no pod runs as it; ESO asks for a short token itself
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  provider:
+    vault:
+      server: https://openbao.clockmost.internal:8204
+      path: apps
+      version: v2
+      caBundle: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJ1RENDQVQrZ0F3SUJBZ0lVZGhFWDJENlFNdkFTQnRTRzBVbXZnNi84MmJVd0NnWUlLb1pJemowRUF3TXcKSERFYU1CZ0dBMVVFQXd3UlkyeHZZMnR0YjNOMElISnZiM1FnUTBFd0hoY05Nall4TURBMk1UVTFNakkwV2hjTgpNell4TURBek1UVTFNakkwV2pBY01Sb3dHQVlEVlFRRERCRmpiRzlqYTIxdmMzUWdjbTl2ZENCRFFUQjJNQkFHCkJ5cUdTTTQ5QWdFR0JTdUJCQUFpQTJJQUJOMnNSNEdubE1IN3ArcWczZ2NOUWRzckl5T0N6REpQZnBrRDRIL3EKd2VxWEdsWHNpaWJ6b2lhWDM4NTV4R3hOQkYxbkg5dlZGamhOelB0dmZEamhSZ1ZzTXNtVGw0cG9LSDBQMU5TcgphTFdkOUwwdmw0aHdSWStpNVVEYlBXZW01YU5DTUVBd0R3WURWUjBUQVFIL0JBVXdBd0VCL3pBT0JnTlZIUThCCkFmOEVCQU1DQVFZd0hRWURWUjBPQkJZRUZNVXdMRVE1RTdpMTQrUnNBUXU2eVNLNHpGeFVNQW9HQ0NxR1NNNDkKQkFNREEyY0FNR1FDTUNmamZKczd2RThFTyt2Q21UdzJsNFFGWXV2MVRIMVlVakZ3ZWRQcHZqa1R4ZTFqZ1lWVgpFRW15WHFQU29xQjNtZ0l3TWlQMC8xRzZYRlJ4TVQraEhqMTYrdU9qdjZsM25xUHVVV29tc09RYWtQRjVpNTFVCkF3cXZ6WmpmemxyNFdVOW8KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo= # clockmost root CA
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: meru-keda-eso
+          serviceAccountRef:
+            name: eso
+            audiences: [openbao]
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: forgejo-queue
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { name: openbao, kind: SecretStore }
+  target: { name: forgejo-queue, creationPolicy: Owner }
+  data:
+    - secretKey: token
+      remoteRef: { key: meru/keda/eso/forgejo-queue, property: token }
+---
+apiVersion: keda.sh/v1alpha1
+kind: ClusterTriggerAuthentication
+metadata:
+  name: forgejo-queue
+spec:
+  secretTargetRef:
+    - parameter: token
+      name: forgejo-queue # in KEDA's namespace (the operator's cluster-object namespace)
+      key: token
